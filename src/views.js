@@ -56,6 +56,7 @@ Northbrook.views = (() => {
   const stepNames = { decision: 'Your decision', echo: 'Comes back', carry: 'Agreed earlier', regulator: 'Regulator', foresight: 'Board credit', headwind: 'Outside pressure', system: 'Knock-on' };
   const beatNames = { decision: 'Your decision', coming: 'Already coming', system: 'Knock-on' };
   const redLineById = id => rules.redLines.find(item => item.id === id);
+  const list = (items, joiner = 'and') => items.length > 1 ? `${items.slice(0, -1).join(', ')} ${joiner} ${items.at(-1)}` : items.join('');
   // The front page a quarter actually printed: a broken red line takes the headline
   // (a "still" version if the same line was broken last quarter too).
   function printed(round, previous = null) {
@@ -317,7 +318,7 @@ Northbrook.views = (() => {
     const ahead = E.project(last).snapshot, breaking = rules.redLines.find(l => snap[l.metric] >= l.min && ahead[l.metric] < l.min);
     const next = quarters[last.index + 1], earlier = rounds.map(round => round.minute.choice);
     const keepers = breaking && next ? next.options.filter(option => E.resolve(last.index + 1, snap, last.upcoming, option.id, null, earlier).closing[breaking.metric] >= breaking.min) : [];
-    const worry = breaking && next ? `What is already coming takes ${breaking.title.toLowerCase()} past its red line (${value(breaking.metric, ahead[breaking.metric])}) before you decide. ${keepers.length ? `Only ${keepers.map(option => `“${option.title}”`).join(' or ')} would keep it.` : 'No proposal this quarter keeps it.'}`
+    const worry = breaking && next ? `What is already coming takes ${breaking.title.toLowerCase()} past its red line (${value(breaking.metric, ahead[breaking.metric])}) before you decide. ${keepers.length ? `Only ${list(keepers.map(option => `“${option.title}”`), 'or')} would keep it.` : 'No proposal this quarter keeps it.'}`
       : lines[0] ? `${metricById(lines[0].l.metric).label} is ${value(lines[0].l.metric, snap[lines[0].l.metric])}: ${lines[0].gap < 0 ? 'BELOW the red line. The regulator is watching.' : 'close to the red line.'}`
       : knockOnsAhead(last).length ? `${knockOnsAhead(last).map(k => `${k.label} (${effectText(k.effects)})`).join('; ')} unless the board acts.`
       : story ? ''

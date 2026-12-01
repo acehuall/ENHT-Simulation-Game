@@ -214,7 +214,9 @@ Northbrook.engine = (() => {
   };
   function headline(rounds, breached, level) {
     const start = initial(), end = rounds.at(-1).closing;
-    const change = id => id === 'budget' ? (end.budget - start.budget) / rules.moneyPerPoint : end[id] - start[id];
+    // For the year's headline a whole-year deficit is weighed at half that rate,
+    // or "the deficit deepens" would be the story of almost every year.
+    const change = id => id === 'budget' ? (end.budget - start.budget) / (rules.moneyPerPoint * 2) : end[id] - start[id];
     const ranked = ids.map(id => ({ id, change: change(id) })).sort((a, b) => b.change - a.change);
     const best = ranked[0], worst = ranked.at(-1);
     const title = breached.length

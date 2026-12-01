@@ -16,6 +16,24 @@ How *Trust in Balance* got here, and what is still unproven. Each score comes fr
 | v5 (v4 review fixes) | same reviewer standard, re-scored in Nov | ~7.5 | The November round-1 reviewer judged the 7.8 about 7.5 on its stricter standard. |
 | v6 round 1 (dashboards, money bridge, story strip) | independent reviewer, real clicks | 7.4 (changes 5.5) | Good ideas; the money bridge lost its bars near the red line and Enter didn't lock in. |
 | v6 round 2 (round-1 fixes) | fresh independent reviewer, real clicks | 7.6 (changes 6.8) | Both regressions fixed; running rating honest. Found the REPLAY/Enter bug (latent since v5) and forecast gaps. |
+| v7 round 1 (review fixes) | player agent + code agent, real clicks | player 7 · code 7 | Layout and story much better; found phone status bars too narrow, contradicting red-line front pages, a 60–70 minute session, history and live-region bugs. |
+| v7 round 2 (their fixes) | same agents | player 7.5 · code 7.5 | Replay down to three beats; found a band regression and a memo that promised a fix no card delivered. |
+| v7 round 3 | same agents | player 7.5–8 · code 8 | Both satisfied for a PR. Still unproven with a real group. |
+
+## v7 (December 2026)
+
+From an end-to-end review of v6 (four played years at projector, laptop and phone sizes, plus a path sweep: reloads, blocked storage, corrupt saves, double clicks, keyboard only, Back button, served over HTTP):
+
+- **Nothing covers the cards.** The crisis card sits beside the hospital, and LOCK IT IN sits above the proposals; the fixed dock is for phones only. Every cost line is on screen at 1366×768 and up.
+- **The payoff is on the first screen.** At quarter end the Gazette replaces the replay stage, with the lesson and the button on beside it. A broken red line takes the front page (with a "STILL…" version for a second quarter).
+- **Faster replay.** At most three beats: the decision (and anything an earlier choice brings back), what was already coming, knock-ons. The director whose measure moved most says one line at each.
+- **Readable numbers.** All bars have 20 blocks; the money bar fills as the deficit grows (full = £5.0m red line); "−3 due" beside each bar; one money-bridge scale all year; a measure below a knock-on reads Concern; journey table shows each decision; all six seats ranked; a short written ending.
+- **Story.** The Q3 crisis depends on the year so far; echoes bring earlier choices back (borrowing staff from the neighbour you diverted ambulances to); the memo quotes the printed headline and names exactly which proposals keep a red line that is about to break.
+- **Balance.** A red line broken badly (safety below 50, access below 30, deficit beyond £6.0m) is Inadequate; diverting ambulances costs confidence next quarter. "Always most expensive" now beats 20% of years (was 50%); a new balance check keeps it under 40%. "What if" counts what each choice still owes later.
+- **Bugs fixed:** double-click on LOCK IT IN closed the dialog; Next moved between replay steps on phones; the Gazette stamp covered its text on phones; minutes dialog ran headings together; Back left the game; the What-if ignored later costs.
+- **Tests:** 19 engine tests (beats, echoes, outlook, severe breaches, bands, openings); browser test covers the double-click, Back button and a steady Next on phones; the route sweep adds 1366×768 and 720p years and checks the fold, echo steps, red-line headlines and at most three replay steps.
+
+Still unproven: no real group has played it. The agents' estimate for a group of five is 52–60 minutes; plan 50 and keep replays brisk. Deferred: merging style.css's media-query blocks (cascade risk), more voice lines.
 
 ## v6 (November 2026)
 

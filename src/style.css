@@ -516,7 +516,7 @@ dialog::backdrop { background: #05070fcc; }
   .memo .previously { font-size: .8rem; } .memo p { font-size: .9rem; }
 }
 .perf-table th[scope="row"] { white-space: nowrap; } .perf-table th .px-icon { vertical-align: -2px; margin-right: 4px; }
-.bar-cell { display: grid; gap: 2px; min-width: 0; } .real-line { font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.bar-cell { display: grid; gap: 2px; min-width: 0; } .real-line { font-size: .74rem; color: var(--muted); line-height: 1.1; }
 .band-word { font-size: .78rem !important; }
 body.plain-font .stat-value { font-size: 1.25rem; } body.plain-font .pop { font-size: .95rem; } body.plain-font .bridge b { font-size: 1rem; }
 body.plain-font .stat, body.plain-font .stat-pick { grid-template-columns: 22px 98px minmax(0, 1fr) minmax(5.5em, auto) minmax(5em, auto); }
@@ -547,8 +547,6 @@ body.plain-font .bridge li { grid-template-columns: minmax(118px, 34%) minmax(0,
   .report-main > .gazette { order: 1; } .report-main > .stage.end { order: 2; } .report-main > .stamps { order: 3; } .report-side { order: 4; }
 }
 .real-line { font-size: .8rem; color: #c3cee6; }
-@media (max-width: 640px) { .real-line { white-space: normal; overflow: visible; } }
-body.plain-font .real-line { white-space: normal; overflow: visible; }
 /* Laptop screens (about 1440×900): keep all four proposals and the crisis card on one screen. */
 @media (max-width: 1500px) and (min-width: 1181px) and (max-height: 960px) {
   .proposals { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

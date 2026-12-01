@@ -134,3 +134,28 @@ test('a measure below its red line is always shown as critical', () => {
     assert.notEqual(E.band(line.metric, line.metric === 'budget' ? 0 : 80), 'critical');
   }
 });
+
+test('an echo step lands only when the earlier choice was made', () => {
+  const after = year(['divert'], ['cancel'], ['statement'], ['aid']);
+  const without = year(['agency'], ['cancel'], ['statement'], ['aid']);
+  assert.ok(after[3].entries.some(entry => entry.kind === 'echo'), 'borrowing from the neighbour you diverted to echoes Q1');
+  assert.ok(!without[3].entries.some(entry => entry.kind === 'echo'));
+  const alt = E.counterfactual(after, 3, 'aid');
+  assert.deepEqual(alt.closing, after[3].closing, 'counterfactuals see the same earlier choices');
+});
+
+test('"What if" outlook counts later instalments and regulator responses, not the foresight credit', () => {
+  const [q1] = year(['agency', 'staff', 'cpo']);
+  const outlook = E.outlook(q1);
+  assert.equal(outlook.budget, q1.closing.budget - 500, 'agency handover still to pay');
+  assert.equal(outlook.trust, q1.closing.trust, 'foresight credit is left out');
+});
+
+test('falling far past a red line is Inadequate; the uncapped rating is reported', () => {
+  const rounds = year(['agency'], ['partner'], ['plan'], ['wellbeing']);
+  const result = E.verdict(rounds, roles.map(role => role.id));
+  assert.ok(rounds.at(-1).closing.budget < rules.redLines.find(line => line.id === 'budget').severe);
+  assert.equal(result.rating, 'Inadequate');
+  assert.ok(result.uncapped > result.level, 'the score alone would rate higher');
+  assert.match(result.reason, /money/);
+});

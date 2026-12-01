@@ -9,11 +9,14 @@ Northbrook.content = (() => {
   // tests read these too, so changing a number here changes it everywhere.
   const rules = {
     redLines: [
-      { id: 'safety', metric: 'safety', min: 55, title: 'Safety', plain: 'Safety never drops below 55',
+      { id: 'safety', metric: 'safety', min: 55, severe: 50, plainSevere: 'below 50', title: 'Safety', plain: 'Safety never drops below 55',
+        headline: 'INSPECTORS SENT IN AS SAFETY SLIPS AT NORTHBROOK',
         consequence: 'The regulator sends inspectors. Public confidence falls 6 next quarter.', penalty: { trust: -6 } },
-      { id: 'access', metric: 'access', min: 35, title: 'Access', plain: 'Access never drops below 35',
+      { id: 'access', metric: 'access', min: 35, severe: 30, plainSevere: 'below 30', title: 'Access', plain: 'Access never drops below 35',
+        headline: 'PATIENTS LEFT ON TROLLEYS FOR HOURS',
         consequence: 'Patients are left waiting on trolleys. Confidence falls 4 and experience falls 3 next quarter.', penalty: { trust: -4, experience: -3 } },
-      { id: 'budget', metric: 'budget', min: -5000, title: 'Money', plain: 'The deficit never goes beyond £5.0m',
+      { id: 'budget', metric: 'budget', min: -5000, severe: -6000, plainSevere: 'a deficit beyond £6.0m', title: 'Money', plain: 'The deficit never goes beyond £5.0m',
+        headline: 'NORTHBROOK PUT INTO FINANCIAL SPECIAL MEASURES',
         consequence: 'NHS England puts the trust into financial special measures. Turnaround advisers cost £300k and confidence falls 4.', penalty: { budget: -300, trust: -4 } },
     ],
     knockOns: [
@@ -46,6 +49,7 @@ Northbrook.content = (() => {
   // Labels are generated from the numbers (engine.describe), so they cannot drift.
   const roles = [
     { id: 'ceo', label: 'Chief Executive', short: 'CEO', metric: 'trust', accent: '#e9b44c',
+      voice: { good: ['People are starting to believe us again.', 'That will read well in tomorrow’s paper.'], bad: ['I’ll be explaining that one on local radio.', 'The public won’t forgive this twice.'] },
       portrait: { uniform: '#262b3a', hair: '#5a5348', accessory: 'tie' },
       brief: 'You answer for the whole hospital in public. Trust is slow to build and quick to lose.',
       prompt: 'Whose voice is missing? Ask each director for one worry before the vote.',
@@ -55,6 +59,7 @@ Northbrook.content = (() => {
         { metric: 'budget', type: 'end', target: -3500, weight: 1 },
       ] },
     { id: 'cfo', label: 'Chief Finance Officer', short: 'CFO', metric: 'budget', accent: '#23c4b4',
+      voice: { good: ['That’s money back in the plan.', 'Good. Every pound saved is a pound for next winter.'], bad: ['That’s money we never planned to spend.', 'Somebody pays for this, and it’s next year’s board.'] },
       portrait: { uniform: '#0f6e64', hair: '#2e2a26', accessory: 'glasses' },
       brief: 'You protect the money that keeps care safe. Costs that keep coming back land on next year’s plan.',
       prompt: 'What does this cost now, and what does it keep costing after this year?',
@@ -64,6 +69,7 @@ Northbrook.content = (() => {
         { metric: 'access', type: 'end', target: 50, weight: 1 },
       ] },
     { id: 'coo', label: 'Chief Operating Officer', short: 'COO', metric: 'access', accent: '#9fd0a6',
+      voice: { good: ['Patients are moving again.', 'The queue is shrinking. Keep it going.'], bad: ['That’s more people waiting in A&E tonight.', 'The queue just got longer.'] },
       portrait: { uniform: '#2e5c3a', hair: '#1d1a17', accessory: 'lanyard' },
       brief: 'You own patient flow. Every blocked bed becomes someone waiting in A&E.',
       prompt: 'Where is the bottleneck now, and where will this choice move it next?',
@@ -73,6 +79,7 @@ Northbrook.content = (() => {
         { metric: 'safety', type: 'floor', target: 58, weight: 1 },
       ] },
     { id: 'md', label: 'Medical Director', short: 'MD', metric: 'safety', accent: '#8aa8d8',
+      voice: { good: ['The wards are safer. I can sleep tonight.', 'Fewer near-misses. That’s what matters.'], bad: ['That’s a risk on the wards. I want it checked daily.', 'This is how mistakes happen at 3am.'] },
       portrait: { uniform: '#e8ecf5', hair: '#b9bfcc', accessory: 'stethoscope' },
       brief: 'You are the line the board does not cross. Safety fails fast and recovers slowly.',
       prompt: 'What would make this unsafe on a real ward at 3am?',
@@ -82,6 +89,7 @@ Northbrook.content = (() => {
         { metric: 'staff', type: 'floor', target: 50, weight: 1 },
       ] },
     { id: 'cpo', label: 'Chief People Officer', short: 'CPO', metric: 'staff', accent: '#9a93c9',
+      voice: { good: ['The staff will notice that.', 'People can catch their breath.'], bad: ['My teams can’t keep this up for long.', 'Expect more sickness calls next month.'] },
       portrait: { uniform: '#43315c', hair: '#4a3c55', accessory: 'clipboard' },
       brief: 'You speak for the staff. Tired teams make mistakes, then they leave.',
       prompt: 'Who is being asked to carry this, and can they keep it up for three months?',
@@ -91,6 +99,7 @@ Northbrook.content = (() => {
         { metric: 'experience', type: 'floor', target: 53, weight: 1 },
       ] },
     { id: 'cno', label: 'Chief Nurse', short: 'CN', metric: 'experience', accent: '#e8b9c4',
+      voice: { good: ['Families will feel the difference.', 'Patients are telling us it’s better.'], bad: ['I’ll be reading the complaints about this.', 'Families are going to be upset.'] },
       portrait: { uniform: '#3b6ea5', hair: '#7a4a2e', accessory: 'watch' },
       brief: 'You speak for patients and families. Complaints are the early warning the board must not ignore.',
       prompt: 'Who waits longer or travels further? What would we say to them?',
@@ -106,6 +115,8 @@ Northbrook.content = (() => {
   // scene names the pixel vignette that plays when the decision lands.
   // helps / hurts restate the card's visible gain and risk lines as measures;
   // the board's YES!/NO! bubbles come from these, never from hidden effects.
+  // echoes: an extra step when this option follows an earlier choice (the
+  // neighbour you diverted ambulances to remembers it when you ask for staff).
   const quarters = [
     {
       id: 'infection', season: 'April–June', short: 'Infection outbreak', zone: 'ward', dressing: 'outbreak',
@@ -115,7 +126,7 @@ Northbrook.content = (() => {
       question: 'Who pays for buying time this quarter: the budget, the staff, or the patients?',
       evidence: [
         { id: 'bays', value: '2 bays', label: 'closed on Ward 4', detail: 'The bays stay shut until the bug clears. Empty beds elsewhere still need trained nurses before they can take patients.' },
-        { id: 'sickness', value: '1 in 7', label: 'nurses off sick', detail: 'The gaps are worst on the acute wards. Moving nurses from elsewhere leaves gaps there instead.' },
+        { id: 'sickness', value: '1 in 7', label: 'acute-ward nurses off sick', detail: 'The gaps are worst on the acute wards. Moving nurses from elsewhere leaves gaps there instead.' },
         { id: 'rate', value: '2×', label: 'agency pay rate', detail: 'Agency nurses can start this week but cost about twice as much. The contract includes a handover period into next quarter.' },
       ],
       pressure: 'More sickness, closed beds, and families upset by visiting limits',
@@ -124,7 +135,7 @@ Northbrook.content = (() => {
         { id: 'agency', title: 'Book agency nurses', headline: 'AGENCY NURSES RUSHED TO BUG-HIT WARD', helps: ['safety', 'staff'], hurts: ['budget'], tag: 'Staffing', scene: 'agency',
           description: 'Fill the gaps with a short block of agency nurses.',
           gain: 'Wards are safely staffed this week', risk: 'Expensive, and the contract runs into next quarter',
-          effects: { budget: -1400, access: 3, safety: 6, staff: 6, experience: 1 },
+          effects: { budget: -1400, access: 3, safety: 6, staff: 6 },
           commitment: { title: 'Agency handover period', quarters: 1, effects: { budget: -500, safety: 1 } },
           outcome: 'Ward 4 has safe cover through the peak. The handover period will still cost money next quarter.',
           lesson: 'When you book temporary staff, check what the contract still costs next quarter.' },
@@ -143,8 +154,9 @@ Northbrook.content = (() => {
           lesson: 'A freed bed only helps if there are staff to look after the next patient in it.' },
         { id: 'divert', title: 'Send ambulances elsewhere', headline: 'AMBULANCES TURNED AWAY FROM NORTHBROOK', helps: ['safety'], hurts: ['experience', 'trust'], tag: 'Partnership', scene: 'divert',
           description: 'Ask the neighbouring hospital to take some ambulances for a few weeks.',
-          gain: 'Takes the pressure off this hospital', risk: 'Patients travel further and the neighbour gets busier',
-          effects: { budget: -600, access: 6, safety: 8, staff: 2, experience: -5, trust: -6 },
+          gain: 'Takes the pressure off this hospital', risk: 'Patients travel further, and the neighbour will remember',
+          effects: { budget: -600, access: 6, safety: 7, staff: 2, experience: -5, trust: -6 },
+          commitment: { title: 'Neighbouring hospital complains in public', quarters: 1, effects: { trust: -3 } },
           outcome: 'Fewer ambulances arrive. Some patients travel 20 minutes further, and the neighbouring hospital is stretched.',
           lesson: 'If one hospital looks better because another got busier, the patients are not better off.' },
       ],
@@ -152,7 +164,7 @@ Northbrook.content = (() => {
     {
       id: 'capacity', season: 'July–September', short: 'No beds', zone: 'flow', dressing: 'trolleys',
       // What last quarter's choice set in motion, keyed by that choice.
-      after: { agency: 'The agency contract runs on, and the invoices are landing.', pause: 'The operations you paused are piling up behind the bug.', discharge: 'Senior nurses are tired after weeks of extra discharge checks.', divert: 'The hospital next door wants to stop taking your ambulances.' },
+      after: { agency: 'The agency contract runs on, and the invoices are landing.', pause: 'The operations you paused are piling up behind the bug.', discharge: 'Senior nurses are tired after weeks of extra discharge checks.', divert: 'The hospital next door is fed up with taking your ambulances, and has told the local paper.' },
       title: 'The beds won’t empty.',
       summary: 'Patients who are well enough to leave are stuck waiting for care at home. Trolleys are queuing in the corridor.',
       brief: 'Create real capacity without stretching the staff past what is safe.',
@@ -168,7 +180,7 @@ Northbrook.content = (() => {
         { id: 'cancel', title: 'Cancel planned admissions', headline: 'PLANNED PATIENTS CANCELLED AS BEDS RUN OUT', helps: ['budget', 'staff'], hurts: ['access', 'experience'], tag: 'Prioritise', scene: 'cancel',
           description: 'Cancel some planned admissions for a month to free beds for emergencies.',
           gain: 'Frees beds now with almost no spend', risk: 'Lost income, longer waiting lists and rebooking work later',
-          effects: { budget: 500, access: -4, safety: 2, staff: 6, experience: -2, trust: -2 },
+          effects: { budget: 500, access: -4, safety: 2, staff: 6, experience: -2, trust: -1 },
           commitment: { title: 'Rebooking cancelled patients', quarters: 1, effects: { access: -3, staff: -1 } },
           outcome: 'Emergency beds become free. Cancelled patients are angry, and rebooking them will take time.',
           lesson: 'Protecting one waiting list can make another longer. Ask which patients you are counting.' },
@@ -201,7 +213,13 @@ Northbrook.content = (() => {
       id: 'confidence', season: 'October–December', short: 'In the news', zone: 'front', dressing: 'press',
       after: { cancel: 'Patients whose operations were cancelled went to the local paper.', partner: 'The care-at-home packages are only just starting.', virtual: 'Families on the virtual ward are telling friends it works.', beds: 'Nurses say the extra beds are stretching them thin.' },
       title: 'The story breaks.',
-      summary: 'A local news crew is outside after patients described long waits. Staff want the board to admit what went wrong and only promise what it can deliver.',
+      summary: 'A local news crew is outside after one family’s complaint about their mother’s care was shared thousands of times online. Staff want the board to admit what went wrong and only promise what it can deliver.',
+      // The story that breaks depends on the year so far: the first match wins, else the summary above.
+      openings: [
+        { metric: 'access', below: 50, summary: 'A local news crew is outside after patients described waiting hours in A&E. Staff want the board to admit what went wrong and only promise what it can deliver.' },
+        { metric: 'budget', below: -2500, summary: 'A local news crew is outside after a leaked memo showed Northbrook heading for a big overspend. Staff want the board to admit what went wrong and only promise what it can deliver.' },
+        { metric: 'experience', below: 58, summary: 'A local news crew is outside after families said nobody told them what was happening to their relatives. Staff want the board to admit what went wrong and only promise what it can deliver.' },
+      ],
       brief: 'Be honest, protect patients’ privacy, and keep the recovery work going.',
       question: 'What can the board prove today and still stand behind in three months?',
       evidence: [
@@ -222,6 +240,7 @@ Northbrook.content = (() => {
           description: 'Admit the problems on camera, share the facts and take questions.',
           gain: 'Fastest boost to public confidence', risk: 'Public promises mean public follow-up work',
           effects: { budget: -300, staff: -2, experience: 2, trust: 11 },
+          echoes: [{ after: 'cancel', label: 'The patients whose operations you cancelled hear the board apologise', effects: { trust: 2 } }],
           commitment: { title: 'Follow-up to the public', quarters: 1, effects: { staff: -2, trust: 2 } },
           outcome: 'A straight answer wins back some trust. Now the board has to show progress in public.',
           lesson: 'A public promise needs an owner and a date, or it turns into the next story.' },
@@ -265,6 +284,7 @@ Northbrook.content = (() => {
           description: 'Move trained staff from planned care to the emergency department.',
           gain: 'Keeps money in hand', risk: 'Planned care stops and staff are pulled away from their own patients',
           effects: { budget: 400, access: 6, safety: 1, staff: -5, experience: -4, trust: -2 },
+          echoes: [{ after: 'pause', label: 'Planned patients are postponed for the second time this year', effects: { experience: -2, trust: -1 } }],
           outcome: 'A&E gets experienced help without new spending. Planned patients wait, and the moved teams are worn out.',
           lesson: 'Saving money by moving staff shifts the cost to workload and waiting lists.' },
         { id: 'lounge', title: 'Open the discharge lounge late', headline: 'LATE LOUNGE GETS PATIENTS HOME', helps: ['access'], hurts: ['staff', 'budget'], tag: 'Flow', scene: 'lounge',
@@ -278,6 +298,7 @@ Northbrook.content = (() => {
           description: 'Agree three days of help from neighbouring hospitals, reviewed daily.',
           gain: 'Free help at the worst moment', risk: 'Patients travel further, and the favour must be returned',
           effects: { budget: 0, access: 9, safety: 4, staff: 2, experience: -3, trust: -3 },
+          echoes: [{ after: 'divert', label: 'The neighbour you sent ambulances to in Q1 lends only half the staff it promised', effects: { access: -4, safety: -2 } }],
           outcome: 'Borrowed staff help through the worst days. Nobody has agreed what happens on day four.',
           lesson: 'When you borrow help, agree how you will hand it back.' },
       ],

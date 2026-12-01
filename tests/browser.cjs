@@ -46,7 +46,7 @@ async function quarter(page, option, prediction = 'staff', owner = 'cpo') {
 
 async function finishReport(page) {
   while (await page.locator('[data-action="step-next"]').count()) await act(page, 'step-next').click();
-  assert.match(await page.locator('#narration').innerText(), /Gazette goes to print/);
+  assert.match(await page.locator('#narration').innerText(), /Take to your next board/);
   assert.equal(await page.locator('.gazette').count(), 1, 'the front page prints at the end of the quarter');
   await act(page, 'next').click();
 }
@@ -76,14 +76,21 @@ async function answerAll(page, count) {
   await desk.locator('#start-form button[type="submit"]').click();
   await desk.locator('.proposals').waitFor();
   const last = await desk.locator('.proposals .proposal').last().boundingBox();
-  const dockTop = (await desk.locator('.dock').boundingBox()).y;
-  assert.ok(last.y + last.height <= dockTop, 'all four proposals are visible above the dock at 1920×1080');
+  assert.ok(last.y + last.height <= 1080, 'all four proposals fit on a 1920×1080 screen');
+  assert.equal(await desk.locator('.dock').isVisible(), false, 'no fixed dock covers the cards on a desktop');
+  assert.equal(await desk.locator('.vote-lock').isDisabled(), true, 'lock-in waits for a pick');
   assert.equal(await desk.locator('.board .seat').count(), 6);
   assert.equal(await desk.locator('.stats .stat').count(), 6);
-  assert.ok(await desk.locator('.bar i.drain').count() > 0, 'pressure already coming is drawn on the stat bars');
+  assert.ok(await desk.locator('.bar i.coming').count() > 0, 'pressure already coming is drawn on the stat bars');
+  assert.match(await desk.locator('.hud .pop.due').first().innerText(), /due/, 'and printed as a number');
+  assert.equal(await desk.locator('.bar.deficit i').count(), 20, 'the money bar has the same 20 blocks as the others');
   assert.equal(await desk.locator('canvas[data-thumb]').count(), 4, 'every proposal has a scene preview');
   await desk.locator('[data-option="agency"]').click();
   assert.ok(await desk.locator('.board .bubble').count() > 0, 'the board reacts to the selected proposal');
+  // A double-click on LOCK IT IN must leave the lock-in open (the second click lands on the backdrop).
+  await desk.locator('.vote-lock').dblclick();
+  assert.equal(await desk.locator('#dialog[open]').count(), 1, 'double-click keeps the lock-in open');
+  await desk.keyboard.press('Escape');
   await shot(desk, '02-decision');
 
   // The board can show everyone's goals at once.
@@ -150,7 +157,7 @@ async function answerAll(page, count) {
   await answerAll(phone, 4);
   await act(phone, 'begin-year').click();
   assert.equal(await phone.locator('.board .seat').count(), 1);
-  assert.ok(await phone.locator('.cutscene').isVisible(), 'the crisis is visible on a phone');
+  assert.ok(await phone.locator('.crisis').isVisible(), 'the crisis is visible on a phone');
   assert.ok(await phone.locator('.map canvas').isVisible(), 'hospital visible before deciding');
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 0, 'no sideways scrolling on a phone');
@@ -160,6 +167,13 @@ async function answerAll(page, count) {
   for (const option of ['discharge', 'virtual', 'listen', 'lounge']) { await quarter(phone, option, 'staff', 'cpo'); await act(phone, 'step-end').click(); await act(phone, 'next').click(); }
   await phone.locator('.big-stamp').waitFor();
   await shot(phone, '07-phone-year-end', true);
+  // On a phone the Next button stays put from step to step.
+  await act(phone, 'again').click();
+  await quarter(phone, 'agency', 'staff', 'cpo'); await act(phone, 'step-end').click(); await act(phone, 'next').click();
+  await quarter(phone, 'partner', 'staff', 'cpo');
+  const ys = [];
+  while (await phone.locator('[data-action="step-next"]').count()) { ys.push(Math.round((await act(phone, 'step-next').boundingBox()).y)); await act(phone, 'step-next').click(); }
+  assert.ok(ys.length > 2 && ys.every(y => y === ys[0]), `Next does not move between steps (${ys.join(', ')})`);
 
   // 3. Keyboard only, plain font, big spend: hotkeys drive a whole year, and the
   //    money bridge keeps its colours when the deficit nears the red line.

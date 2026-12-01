@@ -14,7 +14,9 @@ Northbrook.engine = (() => {
   const cap = (id, value) => id === 'budget' ? value : Math.max(0, Math.min(100, value));
   const optionFor = (index, id) => quarters[index]?.options.find(option => option.id === id);
 
-  function resolve(index, opening, carried, choiceId, minute = null) {
+  // earlier: the ids chosen in previous quarters, so a decision can echo an
+  // earlier one (borrowing staff from the neighbour you sent ambulances to).
+  function resolve(index, opening, carried, choiceId, minute = null, earlier = []) {
     const quarter = quarters[index];
     const choice = optionFor(index, choiceId);
     if (!choice) throw new RangeError('Unknown quarter or decision.');
@@ -32,6 +34,7 @@ Northbrook.engine = (() => {
     }
 
     apply('decision', choice.title, choice.effects);
+    for (const echo of choice.echoes ?? []) if (earlier.includes(echo.after)) apply('echo', echo.label, echo.effects);
     for (const item of carried) apply(item.kind ?? 'carry', item.title, item.effects, item.source);
     apply('headwind', quarter.pressure, quarter.headwind);
     for (const rule of rules.knockOns) {
@@ -59,14 +62,25 @@ Northbrook.engine = (() => {
     const rounds = [];
     for (const [index, minute] of minutes.entries()) {
       const previous = rounds.at(-1);
-      rounds.push({ ...resolve(index, previous?.closing ?? initial(), previous?.upcoming ?? [], minute.choice, minute), minute });
+      rounds.push({ ...resolve(index, previous?.closing ?? initial(), previous?.upcoming ?? [], minute.choice, minute, minutes.slice(0, index).map(item => item.choice)), minute });
     }
     return rounds;
   }
 
   function counterfactual(rounds, index, choiceId) {
     const previous = rounds[index - 1];
-    return resolve(index, previous?.closing ?? initial(), previous?.upcoming ?? [], choiceId);
+    return resolve(index, previous?.closing ?? initial(), previous?.upcoming ?? [], choiceId, null, rounds.slice(0, index).map(round => round.minute.choice));
+  }
+  // Where a quarter leaves things once everything it has already agreed has
+  // landed (later instalments and any regulator response, not the foresight
+  // credit). "What if" compares this, so a cheap-now, costly-later choice
+  // is not flattered by stopping the clock at the quarter end.
+  function outlook(round) {
+    const snap = { ...round.closing };
+    for (const item of round.upcoming) if (item.kind !== 'foresight') {
+      for (const [id, change] of Object.entries(item.effects)) snap[id] = cap(id, snap[id] + change * item.remaining);
+    }
+    return snap;
   }
 
   // Prediction: which care measure (not money) will take the biggest hit this quarter?
@@ -97,7 +111,8 @@ Northbrook.engine = (() => {
       const values = rounds.map(round => round.closing[line.metric]);
       const lowest = values.length ? Math.min(...values) : initial()[line.metric];
       const first = values.findIndex(value => value < line.min);
-      return { ...line, lowest, met: first === -1, breachedIn: first === -1 ? null : first + 1 };
+      const quartersBelow = values.filter(value => value < line.min).length;
+      return { ...line, lowest, met: first === -1, breachedIn: first === -1 ? null : first + 1, quartersBelow, severe: values.some(value => value < line.severe) };
     });
   }
 
@@ -161,14 +176,18 @@ Northbrook.engine = (() => {
   function verdict(rounds, seats) {
     const lines = redLines(rounds);
     const breached = lines.filter(line => !line.met);
-    const repeated = rules.redLines.some(line => rounds.filter(round => round.closing[line.metric] < line.min).length >= 2);
+    const repeated = lines.filter(line => line.quartersBelow >= 2);
+    const severe = lines.filter(line => line.severe);
     const cards = seats.map(id => scoreRole(id, rounds, true));
     const whole = roles.map(role => scoreRole(role.id, rounds, true));
     const average = Math.round(whole.reduce((sum, card) => sum + card.score, 0) / whole.length);
-    let level = average >= 75 ? 3 : average >= 55 ? 2 : average >= 35 ? 1 : 0;
-    if (breached.length === 1) level = Math.min(level, 1);
-    if (breached.length >= 2 || repeated) level = 0;
-    return { rating: ratings[level], level, average, breached, repeated, cards, headline: headline(rounds, breached) };
+    const uncapped = average >= 75 ? 3 : average >= 55 ? 2 : average >= 35 ? 1 : 0;
+    let level = uncapped, reason = '';
+    if (breached.length === 1) { level = Math.min(level, 1); reason = `the ${breached[0].title.toLowerCase()} red line broke in Q${breached[0].breachedIn}`; }
+    if (breached.length >= 2) { level = 0; reason = `the ${breached.map(line => line.title.toLowerCase()).join(' and ')} red lines both broke`; }
+    else if (repeated.length) { level = 0; reason = `${repeated[0].title.toLowerCase()} stayed below its red line for ${repeated[0].quartersBelow} quarters`; }
+    else if (severe.length) { level = 0; reason = `${severe[0].title.toLowerCase()} fell far past its red line (${severe[0].plainSevere})`; }
+    return { rating: ratings[level], level, uncapped, uncappedRating: ratings[uncapped], reason, average, breached, repeated: repeated.length > 0, cards, headline: headline(rounds, breached, level) };
   }
 
   const phrases = {
@@ -176,13 +195,14 @@ Northbrook.engine = (() => {
     safety: ['care gets safer', 'safety slips'], staff: ['staff hold up', 'staff are exhausted'],
     experience: ['patients feel better cared for', 'patients are unhappy'], trust: ['public trust grows', 'public trust falls'],
   };
-  function headline(rounds, breached) {
+  function headline(rounds, breached, level) {
     const start = initial(), end = rounds.at(-1).closing;
     const change = id => id === 'budget' ? (end.budget - start.budget) / 400 : end[id] - start[id];
     const ranked = ids.map(id => ({ id, change: change(id) })).sort((a, b) => b.change - a.change);
     const best = ranked[0], worst = ranked.at(-1);
     const title = breached.length
       ? `Northbrook breaks its ${breached.map(line => line.title.toLowerCase()).join(' and ')} red line${breached.length > 1 ? 's' : ''}`
+      : level === 3 ? 'Northbrook has an outstanding year' : level === 2 ? 'Northbrook comes through the year in good shape'
       : worst.change >= -2 ? 'Northbrook comes through the year in balance' : 'Northbrook gets through the year';
     const first = best.change > 0 ? phrases[best.id][0] : 'nothing improves much';
     const second = worst.change < 0 ? phrases[worst.id][1] : 'nothing gets much worse';
@@ -220,8 +240,14 @@ Northbrook.engine = (() => {
   function band(metricId, amount) {
     const red = rules.redLines.find(line => line.metric === metricId);
     if (red && amount < red.min) return 'critical';
-    if (metricId === 'budget') return amount >= 0 ? 'strong' : amount >= -2000 ? 'stable' : amount >= rules.financeWarning ? 'watch' : amount >= rules.redLines[2].min ? 'concern' : 'critical';
-    return amount >= 75 ? 'strong' : amount >= 62 ? 'stable' : amount >= 52 ? 'watch' : amount >= 42 ? 'concern' : 'critical';
+    if (metricId === 'budget') return amount >= 0 ? 'strong' : amount >= -2000 ? 'stable' : amount >= rules.financeWarning ? 'watch' : 'concern';
+    return amount >= 75 ? 'strong' : amount >= 58 ? 'stable' : amount >= 48 ? 'watch' : amount >= 40 ? 'concern' : 'critical';
+  }
+
+  // The quarter's crisis text, which can depend on how the year has gone so far.
+  function opening(index, snapshot) {
+    const q = quarters[index];
+    return (q.openings ?? []).find(item => snapshot[item.metric] < item.below)?.summary ?? q.summary;
   }
 
   // Deterministic answer order per question, so the right answer is not
@@ -242,8 +268,8 @@ Northbrook.engine = (() => {
     return questions[kind].map((question, index) => ({ ...question, answer: answers[index], passed: answers[index] === question.correct }));
   }
 
-  return { initial, resolve, history, counterfactual, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
-    scoreRole, describe, verdict, stances, cost, band, order, assess, optionFor, metricById };
+  return { initial, resolve, history, counterfactual, outlook, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
+    scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Northbrook.engine;

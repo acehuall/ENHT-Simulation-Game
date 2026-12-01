@@ -23,7 +23,6 @@
   let quarterStart = Date.now();
   let timer = 0;
   let focusSeat = null;      // seat whose goals are shown under the board table
-  let advanced = false;      // replay has moved past step 1 (undo is then closed)
   let debriefTab = 'pages';
 
   // ---------- storage ----------
@@ -92,7 +91,6 @@
       game.innerHTML = V.debrief(all, state, focusSeat, debriefTab);
     }
     maps = Northbrook.pixel.mountAll(game, all.at(-1)?.closing ?? E.initial());
-    fitDecisionMap();
     if (typeof applyFont === 'function') applyFont();
     updateMaps(true);
     tickTimer();
@@ -105,18 +103,6 @@
     }
   }
 
-  // When the crisis card makes the decision map taller than its usual crop,
-  // slide the hospital down so the frame never shows an empty band.
-  function fitDecisionMap() {
-    const frame = game.querySelector('.decision-main .map-frame'), zoom = frame?.querySelector('.map-zoom');
-    if (!zoom) return;
-    zoom.style.transform = '';
-    if (getComputedStyle(zoom).position !== 'absolute') return;
-    const ch = zoom.offsetHeight, fh = frame.clientHeight;
-    zoom.style.transform = `translateY(${Math.round(Math.min(0, Math.max(fh - ch, -0.3 * ch)))}px)`;
-  }
-  window.addEventListener('resize', fitDecisionMap);
-
   // Push the current numbers and scene into the hospital map(s) and overlay.
   function updateMaps(restart = false) {
     if (!state) return;
@@ -125,8 +111,7 @@
       let view;
       if (state.phase === 'decision') {
         const q = quarters[all.length];
-        const cz = Northbrook.pixel.ZONES[q.zone];
-        view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: q.zone, dressing: q.dressing, scene: null, done: false, card: cz.x + cz.w / 2 < 16 ? 'right' : 'left' };
+        view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: q.zone, dressing: q.dressing, scene: null, done: false };
       } else if (state.phase === 'report') {
         const round = all.at(-1), q = quarters[round.index], option = E.optionFor(round.index, round.minute.choice);
         const entry = beat >= 0 ? round.entries[beat] : null;
@@ -172,7 +157,6 @@
   }
 
   function refreshReport(focusAction) {
-    if (beat !== 0) advanced = true;
     // The end of the quarter adds the Gazette and panels, so re-render fully there.
     // Enter on the focused button goes on to the next quarter, as the key list says.
     if (beat === -1) { render(false); const target = game.querySelector('#dialogue [data-action="next"]') || game.querySelector('#narration'); target?.focus({ preventScroll: true }); return; }
@@ -187,6 +171,7 @@
       return;
     }
     dlg.outerHTML = V.dialogue(round, beat);
+    Northbrook.pixel.portraits(game.querySelector('#dialogue'));
     $('#hud-slot').innerHTML = V.hud({ snapshot: round.entries[beat].snapshot, change: round.entries[beat].effects, title: `Step ${beat + 1} of ${round.entries.length + 1}` });
     $('#water-slot').innerHTML = V.waterfall(round, beat);
     updateMaps(true);
@@ -194,7 +179,11 @@
     (target || game.querySelector('#dialogue [aria-current="step"]'))?.focus({ preventScroll: true });
   }
 
+  // A double-click on a button that opens a dialog lands its second click on the
+  // backdrop; ignore backdrop clicks for a moment so the dialog doesn't shut at once.
+  let dialogOpenedAt = 0;
   function openDialog(markup, focusSelector) {
+    if (!dialog.open) dialogOpenedAt = performance.now();
     dialogBody.innerHTML = markup;
     Northbrook.pixel.portraits(dialogBody);
     if (!dialog.open) dialog.showModal();
@@ -206,8 +195,12 @@
   function begin(settings) {
     state = { version: 3, startedAt: Date.now(), mode: settings.mode, seats: settings.seats, phase: settings.warmup ? 'baseline' : 'decision', minutes: [], answers: { baseline: [], transfer: [] }, quizLocked: false };
     selected = ''; draft = {}; beat = 0; compareId = ''; quarterStart = Date.now();
-    save(); render();
+    enterGame(); save(); render();
   }
+  // The browser's Back button returns to the welcome screen (the game is saved)
+  // instead of leaving the page.
+  function enterGame() { if (!history.state?.inGame) history.pushState({ inGame: true }, ''); }
+  window.addEventListener('popstate', () => { if (state || recall) { recall = null; state = null; selected = ''; if (dialog.open) dialog.close(); render(); } });
   function go(phase) { state.phase = phase; save(); render(); }
 
   // ---------- downloads and printing ----------
@@ -304,9 +297,10 @@
       case 'board-pack': if (state?.phase === 'decision') openDialog(V.boardPack(all.length, all)); break;
       case 'font-pixel': case 'font-plain': plain = action === 'font-plain'; applyFont(); try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ } break;
       case 'all-seats': for (const box of game.querySelectorAll('input[name="seat"]')) box.checked = true; $('#seat-error').hidden = true; break;
-      case 'resume': state = structuredClone(saved); selected = ''; beat = -1; advanced = true; compareId = ''; quarterStart = Date.now(); render(); break;
+      // A game saved mid-replay picks up at the start of that quarter's replay.
+      case 'resume': state = structuredClone(saved); selected = ''; beat = state.phase === 'report' ? 0 : -1; compareId = ''; quarterStart = Date.now(); enterGame(); render(); break;
       case 'confirm-start': { const settings = pending; pending = null; dialog.close(); if (settings) begin(settings); break; }
-      case 'leave': recall = null; state = null; selected = ''; render(); break;
+      case 'leave': recall = null; state = null; selected = ''; if (history.state?.inGame) history.replaceState(null, ''); render(); break;
       case 'skip-warmup': if (state?.phase === 'baseline') { state.answers.baseline = []; state.quizLocked = false; quarterStart = Date.now(); go('decision'); } break;
       case 'begin-year': quarterStart = Date.now(); go('decision'); break;
       case 'quiz-next': nextQuestion(); break;
@@ -318,6 +312,7 @@
         if (state?.phase !== 'decision') break;
         selected = control.dataset.option;
         game.querySelector('.proposals').outerHTML = V.optionsGrid(all.length, selected);
+        game.querySelector('.vote-head').outerHTML = V.voteHead(all.length, selected);
         $('#board-slot').innerHTML = V.boardTable(state.seats, all, { stances: E.stances(all.length, selected), focus: focusSeat });
         Northbrook.pixel.portraits($('#board-slot'));
         Northbrook.pixel.thumbs(game.querySelector('.proposals'), all.at(-1)?.closing ?? E.initial());
@@ -342,8 +337,7 @@
       case 'commit':
         if (!(selected && draft.prediction && draft.owner) || state.phase !== 'decision') break;
         state.minutes.push({ choice: selected, prediction: draft.prediction, owner: draft.owner });
-        state.peeked = false;
-        selected = ''; draft = {}; beat = 0; compareId = ''; advanced = false;
+        selected = ''; draft = {}; beat = 0; compareId = '';
         dialog.close(); go('report');
         break;
       case 'beat': beat = Number(control.dataset.beat); refreshReport(); break;
@@ -351,12 +345,12 @@
       case 'step-back': beat = beat === -1 ? all.at(-1).entries.length - 1 : Math.max(0, beat - 1); refreshReport('step-back'); break;
       case 'step-end': beat = -1; refreshReport('beat-replay'); break;
       case 'beat-replay': beat = 0; refreshReport('step-next'); break;
-      case 'compare': state.peeked = true; save();
+      case 'compare':
         compareId = control.dataset.option; $('#compare-body').innerHTML = V.compare(all, all.at(-1), compareId);
         Northbrook.pixel.thumbs($('#compare-body'), all.at(-1).closing); $(`#compare-body [data-option="${compareId}"]`)?.focus(); break;
       case 'next':
         if (state?.phase !== 'report') break;
-        quarterStart = Date.now(); beat = 0; compareId = ''; state.peeked = false;
+        quarterStart = Date.now(); beat = 0; compareId = '';
         go(state.minutes.length === quarters.length ? 'debrief' : 'decision');
         break;
     }
@@ -391,7 +385,7 @@
       else if (key === 'enter' && !target.closest('button, a')) press('[data-action="next"]');
     }
   });
-  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('click', event => { if (event.target === dialog && performance.now() - dialogOpenedAt > 600) dialog.close(); });
   dialog.addEventListener('close', () => { pending = null; });
   $('#facil-btn').addEventListener('click', () => { setFacilitator(!facilitatorOn); tickTimer(); });
   window.addEventListener('afterprint', () => document.body.classList.remove('printing-cards'));

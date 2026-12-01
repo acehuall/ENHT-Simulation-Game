@@ -16,12 +16,12 @@ The reports are the game: players read RPG-style stat bars that show the pressur
 
 Each quarter:
 
-1. **A crisis hits.** A title card over the live hospital, three pieces of evidence and the board pack. From Q2 a memo strip says what last quarter set in motion (the Gazette headline, what followed, and any red line that is close). The stat bars show where each measure is, its status word (Strong … Critical), its red-line notch, and (striped) the pressure already coming whatever you do. The board pack's performance report turns each score into an illustrative real-world figure (A&E 4-hour %, harm-free care, sickness absence, Friends and Family Test, complaints).
-2. **Argue, then pick a proposal.** Each illustrated card shows its cost in coins: now, later and ongoing. Highlighting one makes the board react (YES! / NO! / HMM) based on each role's own measure. The rest of the effects are hidden: that is the judgement.
+1. **A crisis hits.** The crisis card sits beside the live hospital, with three pieces of evidence and the board pack. The Q3 story depends on how the year has gone (long waits, an overspend, or families kept in the dark). From Q2 a memo strip says what last quarter set in motion (the Gazette headline, what followed, and any red line that is close). The stat bars show where each measure is, its status word (Strong … Critical) and its red-line notch; striped blocks and a "−3 due" number show the pressure already coming whatever you do. The money bar fills as the deficit grows: 20 blocks of £250k, so a full bar is the £5.0m red line. The board pack's performance report turns each score into an illustrative real-world figure (A&E 4-hour %, harm-free care, sickness absence, Friends and Family Test, complaints).
+2. **Argue, then pick a proposal.** Each illustrated card shows its cost in coins: now, later and ongoing. Highlighting one makes the board react (YES! / NO! / HMM) based on each role's own measure. The rest of the effects are hidden: that is the judgement. LOCK IT IN sits just above the cards (on a phone it is in the bar at the bottom).
 3. **Lock it in with two taps:** tap the stat bar you expect to take the biggest hit, and pick who checks on it. Calling it right earns +2 confidence next quarter.
-4. **Watch it play out.** The camera zooms into your decision, then steps through anything agreed earlier, any regulator response, outside pressure and knock-on effects, with the stat bars and a money bridge (start → each step → end, every row labelled) building as you go. If you misclick, the lock-in screen has a Back button: there is no undo once the replay starts. At the end the Gazette prints, the verdict stamps land, the status panel shows ▲/▼ change over the quarter, from Q2 **On this course** gives the rating the inspectors would give if nothing else changed (counting costs already coming) and warns when a red line will break next quarter, and **What if we'd chosen…** shows the alternate timeline.
+4. **Watch it play out.** The camera zooms into your decision, then steps through anything an earlier decision brings back, anything agreed earlier, any regulator response, outside pressure and knock-on effects. At each step the board member whose measure moved most says one line, and the stat bars and a money bridge (start → each step → end, on one scale all year) build as you go. If you misclick, the lock-in screen has a Back button: there is no undo once the replay starts. At the end the Gazette front page replaces the replay (a broken red line takes the headline), with the lesson and the button on to the next quarter beside it; the verdict stamps land, the status panel shows ▲/▼ change over the quarter, from Q2 **On this course** gives the rating the inspectors would give if nothing else changed and warns when a red line will break next quarter, and **What if we'd chosen…** compares the other choices once everything each one has agreed has landed.
 
-At year-end: an inspection stamp over a hospital that celebrates or hosts inspectors, a headline, a start-of-year → year-end chart for every measure (numbers printed, red lines marked), red-line badges, and tabs for the four front pages, the journey heat-strip, the board, next year's invoice and a four-question learning check.
+At year-end: an inspection stamp over a hospital that celebrates or hosts inspectors, a headline, what the goals alone would have rated if a red line capped it, a start-of-year → year-end chart for every measure (numbers printed, red lines marked), red-line badges, a short written ending (what the year cost and what next year's board inherits), and tabs for the four front pages, the journey heat-strip (with each quarter's decision), all six seats ranked, next year's invoice and a four-question learning check.
 
 **Keyboard (for whoever drives):** A–D pick · Enter lock in · in the lock-in 1–5 pick the bar, Q–Y the reviewer, Enter confirm · → next step · ← back · S skip · N or Enter on to the next quarter · F facilitator mode.
 
@@ -40,7 +40,8 @@ See [docs/FACILITATOR.md](docs/FACILITATOR.md) for a printable crib, timings and
 
 Red lines, knock-on effects and the foresight credit live in the `rules` object in `src/content.js`; role targets sit with each role in the same file; status bands are in `engine.band`.
 
-- **Red lines** (checked at every quarter end): safety ≥ 55, access ≥ 35, deficit no worse than £5.0m. Breaking one brings a regulator response the next quarter and caps the year-end rating at *Requires improvement* (two or more: *Inadequate*).
+- **Red lines** (checked at every quarter end): safety ≥ 55, access ≥ 35, deficit no worse than £5.0m. Breaking one brings a regulator response the next quarter and caps the year-end rating at *Requires improvement*. Two broken lines, one left broken for two quarters, or one broken badly (safety below 50, access below 30, a deficit beyond £6.0m) means *Inadequate*.
+- **Echoes:** some options change when they follow an earlier choice (`echoes` in `src/content.js`): borrow staff from the hospital you sent your ambulances to and only half arrive.
 - **Roles:** each has three goals weighted 3/2/1. One is a headline target, one a never-below line, and one belongs to a colleague. A role is satisfied when it meets its headline goal and at least one other. No route through the year satisfies all six.
 - **Rating:** the average role score of the players at the table, capped by red-line breaches.
 
@@ -56,6 +57,7 @@ npm test            # engine rules, including that every balance check passes
 `tools/balance.cjs` checks the targets an independent reviewer set:
 - every option is the best choice for at least one role, and within 12% of its quarter's average
 - no simple strategy beats 60% of years (always A/B/C/D, and every spend rank, by total cost and by cost now)
+- spending the most every quarter beats fewer than 40% of years
 - red lines break in 20–40% of years, from at least four causes
 - at least three pairs of roles conflict
 - every goal can be met and missed
@@ -71,7 +73,7 @@ src/pixel.js     canvas pixel art: hospital, 16 option scenes, crisis dressings,
 src/views.js     HTML templates (pure functions)
 src/app.js       state, saving, events, focus
 tools/balance.cjs  balance report and design checks
-tests/           node:test engine tests and a Playwright browser smoke test
+tests/           node:test engine tests, a Playwright browser smoke test and a real-click route sweep
 ```
 
 ```

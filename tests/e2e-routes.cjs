@@ -26,10 +26,11 @@ const routes = Array.from({ length: 16 }, (_, r) => ids.map((opts, q) => opts[(r
 const predicts = ['access', 'safety', 'staff', 'experience', 'trust'];
 const owners = { access: 'coo', safety: 'md', staff: 'cpo', experience: 'cno', trust: 'ceo' };
 const failures = [];
+let echoes = 0;
 const check = (ok, message) => { if (!ok) failures.push(message); };
 
-async function layoutChecks(page, label, { desktop }) {
-  const res = await page.evaluate(desktop => {
+async function layoutChecks(page, label, { desktop, fold = false }) {
+  const res = await page.evaluate(({ desktop, fold }) => {
     const out = [];
     const doc = document.documentElement;
     if (doc.scrollWidth - doc.clientWidth > 0) out.push('sideways scroll');
@@ -48,19 +49,28 @@ async function layoutChecks(page, label, { desktop }) {
       if (el.scrollWidth - el.clientWidth > 2 && getComputedStyle(el).overflow !== 'hidden') out.push(`text overflows: ${el.className} "${el.textContent.trim().slice(0, 30)}"`);
     }
     for (const el of document.querySelectorAll('.bridge .br-track i')) if (getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)') out.push('uncoloured bridge bar');
-    if (desktop && document.querySelector('.proposals') && document.querySelector('.dock')) {
-      const last = [...document.querySelectorAll('.proposals .proposal')].pop().getBoundingClientRect(), dock = document.querySelector('.dock').getBoundingClientRect();
-      if (last.bottom > dock.top + 1) out.push(`proposal under the dock (${Math.round(last.bottom)} > ${Math.round(dock.top)})`);
+    const props = [...document.querySelectorAll('.proposals .proposal')];
+    const visible = el => el && el.getClientRects().length > 0;
+    if (desktop && props.length) {
+      // Nothing fixed to the screen covers a card, and on laptops and up every cost line is on screen.
+      if (visible(document.querySelector('.dock'))) out.push('fixed dock shown on a desktop');
+      if (fold && props.some(p => p.querySelector('.p-cost').getBoundingClientRect().bottom > innerHeight)) out.push('a proposal cost is below the fold');
+      const map = document.querySelector('.crisis-row .map')?.getBoundingClientRect(), card = document.querySelector('.crisis')?.getBoundingClientRect();
+      if (map && card && map.right > card.left + 1 && map.left < card.right - 1 && map.bottom > card.top + 1) out.push('crisis card covers the hospital map');
     }
+    if (!desktop && props.length && !visible(document.querySelector('.dock'))) out.push('no dock on the phone');
+    // Quarter end: the front page, the lesson and the way on are all on the first screen.
+    const next = document.querySelector('#dialogue [data-action="next"]'), gaz = document.querySelector('.report-main .gazette');
+    if (desktop && fold && next && gaz && (next.getBoundingClientRect().bottom > innerHeight || gaz.getBoundingClientRect().top > innerHeight / 2)) out.push('quarter-end payoff below the fold');
     return out;
-  }, desktop);
+  }, { desktop, fold });
   for (const r of res) check(false, `${label}: ${r}`);
 }
 
 const money = text => { const m = text.replace(/[−–]/g, '-').match(/(-|\+)?£([\d.]+)(m|k)?/); if (!m) return NaN; const v = parseFloat(m[2]) * (m[3] === 'm' ? 1000 : 1); return m[1] === '-' ? -v : v; };
 
 async function playYear(browser, route, n, viewport) {
-  const desktop = viewport.width >= 1200;
+  const desktop = viewport.width >= 1200, fold = viewport.width >= 1366 && viewport.height >= 768;
   const page = await browser.newPage({ viewport, isMobile: !desktop, hasTouch: !desktop });
   const errors = [], remote = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -74,9 +84,9 @@ async function playYear(browser, route, n, viewport) {
   for (let q = 0; q < 4; q++) {
     await page.locator('.proposals').waitFor();
     await page.locator(`[data-option="${route[q]}"]`).click();
-    await layoutChecks(page, `${tag} Q${q + 1} decision`, { desktop });
+    await layoutChecks(page, `${tag} Q${q + 1} decision`, { desktop, fold });
     if (shots && n === 0) await page.screenshot({ path: path.join(shots, `${desktop ? 'd' : 'p'}-q${q + 1}-decision.png`) });
-    await page.locator('[data-action="lock"]').click();
+    await page.locator('[data-action="lock"]:visible').click();
     const p = predicts[(n + q) % 5];
     await page.locator(`#dialog [data-action="predict"][data-metric="${p}"]`).click();
     await page.locator(`#dialog [data-action="owner"][data-role="${owners[p]}"]`).click();
@@ -84,13 +94,19 @@ async function playYear(browser, route, n, viewport) {
     await page.locator('#dialogue').waitFor();
     // Step through every beat, checking the layout at each one.
     let steps = 0;
+    const speakers = [];
     while (await page.locator('[data-action="step-next"]').count()) {
-      await layoutChecks(page, `${tag} Q${q + 1} step ${steps + 1}`, { desktop });
+      speakers.push(await page.locator('#dialogue .speaker').innerText());
+      await layoutChecks(page, `${tag} Q${q + 1} step ${steps + 1}`, { desktop, fold });
       await page.locator('[data-action="step-next"]').click(); steps++;
       if (steps > 9) { check(false, `${tag}: replay never ends`); break; }
     }
     await page.locator('.gazette').waitFor();
-    await layoutChecks(page, `${tag} Q${q + 1} end`, { desktop });
+    // An earlier choice that should come back does: borrowing staff from the neighbour you diverted to.
+    const echoed = E.optionFor(q, route[q]).echoes?.some(echo => route.slice(0, q).includes(echo.after));
+    if (echoed) check(speakers.some(text => /COMES BACK/.test(text)), `${tag} Q${q + 1}: the earlier choice did not come back`);
+    if (echoed) echoes++;
+    await layoutChecks(page, `${tag} Q${q + 1} end`, { desktop, fold });
     // Money bridge adds up.
     const rows = await page.locator('.report-main .bridge li, .report-grid .bridge li').evaluateAll(lis => lis.map(li => li.querySelector('b').textContent));
     if (rows.length >= 2) {
@@ -102,7 +118,7 @@ async function playYear(browser, route, n, viewport) {
     await page.locator('[data-action="next"]').click();
   }
   await page.locator('.big-stamp').waitFor();
-  await layoutChecks(page, `${tag} year-end`, { desktop });
+  await layoutChecks(page, `${tag} year-end`, { desktop, fold });
   const shown = (await page.locator('.big-stamp b').innerText()).trim().toLowerCase();
   const seats = desktop ? roles.map(r => r.id) : ['cfo'];
   const expected = E.verdict(E.history(route.map((choice, q) => { const p = predicts[(n + q) % 5]; return { choice, prediction: p, owner: owners[p] }; })), seats).rating.toLowerCase();
@@ -119,10 +135,14 @@ async function playYear(browser, route, n, viewport) {
   const only = process.env.ROUTES ? process.env.ROUTES.split(',').map(Number) : null;
   if (!process.env.PHONE_ONLY) for (const [i, route] of routes.entries()) if (!only || only.includes(i)) await playYear(browser, route, i, { width: 1920, height: 1080 });
   if (!process.env.PHONE_ONLY) for (const i of [1, 6, 11, 12]) if (!only || only.includes(i)) await playYear(browser, routes[i], i, { width: 1440, height: 900 });
+  // The most common NHS laptop screen, and a 720p projector (scrolls, but nothing is covered).
+  if (!process.env.PHONE_ONLY) for (const i of [3, 8, 13]) if (!only || only.includes(i)) await playYear(browser, routes[i], i, { width: 1366, height: 768 });
+  if (!process.env.PHONE_ONLY) for (const i of [2, 7]) if (!only || only.includes(i)) await playYear(browser, routes[i], i, { width: 1280, height: 720 });
   for (const i of [0, 5, 10, 15]) if (!only || only.includes(i)) await playYear(browser, routes[i], i, { width: 390, height: 844 });
   await browser.close();
   const seen = new Set(routes.flat());
   assert.equal(seen.size, 16, 'every option played');
+  if (!only && !process.env.PHONE_ONLY) assert.ok(echoes > 0, 'at least one route plays an echo step');
   if (failures.length) { console.error(`${failures.length} problem(s):\n- ` + [...new Set(failures)].join('\n- ')); process.exit(1); }
-  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : ': 16 projector years + 4 laptop years + 4 phone years, every option played'}`);
+  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : ': 16 projector years + 4 laptop years + 4 phone years, every option played'} + 3 at 1366×768 + 2 at 720p`);
 })().catch(error => { console.error(error); process.exit(1); });

@@ -91,6 +91,7 @@ function analyse() {
     'every option is best for at least one role': options.every(rows => rows.every(row => row.bestFor.length > 0)),
     'every option within 12% of its quarter mean': options.every(rows => rows.every(row => Math.abs(row.gap) <= 0.12)),
     'no simple strategy beats 60% of years': strategies.every(item => item.beats < 0.6),
+    'spending the most every quarter does not buy a good year (beats under 40%)': strategies.find(item => item.name === 'always most expensive').beats < 0.4,
     'red lines breached in 20–40% of years': breachYears.length / years.length >= 0.2 && breachYears.length / years.length <= 0.4,
     'breaches come from at least 4 causes': causes.size >= 4,
     'at least 3 role pairs conflict': conflicts.length >= 3,

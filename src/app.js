@@ -101,6 +101,7 @@
       dockHost.innerHTML = V.dock(all.length, selected);
     } else if (phase === 'report') {
       game.innerHTML = V.report(all, beat, state, compareId, focusSeat);
+      status.textContent = V.beatText(all.at(-1), beat);
     } else if (phase === 'debrief') {
       game.innerHTML = V.debrief(all, state, focusSeat, debriefTab);
     }
@@ -112,7 +113,7 @@
     if (focus) {
       window.scrollTo(0, 0);
       const target = game.querySelector('.feedback') || game.querySelector('h1') || game.querySelector('#dialogue [data-action="step-next"], #dialogue [data-action="next"]') || game;
-      target.tabIndex = -1;
+      if (!target.matches('button, a, input')) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
   }

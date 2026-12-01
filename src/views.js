@@ -312,10 +312,12 @@ Northbrook.views = (() => {
     const lines = rules.redLines.map(l => ({ l, gap: snap[l.metric] - l.min })).filter(w => w.gap < 0 || (w.l.metric !== skip && w.gap < (w.l.metric === 'budget' ? 1500 : 8))).sort((a, b) => a.gap - b.gap);
     const owed = last.upcoming.filter(item => item.kind === 'carry');
     const story = quarters[last.index + 1]?.after?.[last.minute.choice] || '';
-    // A red line that what is already coming will break before the board even decides.
+    // A red line that what is already coming will break before the board even decides,
+    // and exactly which proposals would keep it (played out in full, echoes and knock-ons included).
     const ahead = E.project(last).snapshot, breaking = rules.redLines.find(l => snap[l.metric] >= l.min && ahead[l.metric] < l.min);
-    const need = breaking ? breaking.min - ahead[breaking.metric] : 0;
-    const worry = breaking ? `What is already coming takes ${breaking.title.toLowerCase()} past its red line (${value(breaking.metric, ahead[breaking.metric])}) before you decide: only a choice that ${breaking.metric === 'budget' ? `saves at least ${money(need)}` : `adds at least ${need} to ${breaking.title.toLowerCase()}`} keeps it.`
+    const next = quarters[last.index + 1], earlier = rounds.map(round => round.minute.choice);
+    const keepers = breaking && next ? next.options.filter(option => E.resolve(last.index + 1, snap, last.upcoming, option.id, null, earlier).closing[breaking.metric] >= breaking.min) : [];
+    const worry = breaking && next ? `What is already coming takes ${breaking.title.toLowerCase()} past its red line (${value(breaking.metric, ahead[breaking.metric])}) before you decide. ${keepers.length ? `Only ${keepers.map(option => `“${option.title}”`).join(' or ')} would keep it.` : 'No proposal this quarter keeps it.'}`
       : lines[0] ? `${metricById(lines[0].l.metric).label} is ${value(lines[0].l.metric, snap[lines[0].l.metric])}: ${lines[0].gap < 0 ? 'BELOW the red line. The regulator is watching.' : 'close to the red line.'}`
       : knockOnsAhead(last).length ? `${knockOnsAhead(last).map(k => `${k.label} (${effectText(k.effects)})`).join('; ')} unless the board acts.`
       : story ? ''
@@ -407,7 +409,7 @@ Northbrook.views = (() => {
     const role = E.ownerFor(moves[0].id), lines = role.voice[moves[0].c > 0 ? 'good' : 'bad'];
     return { role, text: lines[(round.index + beat) % lines.length] };
   }
-  const entryLine = entry => `${entry.kind === 'decision' ? '' : `${stepNames[entry.kind]}: `}${entry.label}${entry.kind === 'carry' ? ` (agreed in Q${entry.source})` : ''}. ${effectText(entry.effects)}.`;
+  const entryLine = entry => `${['decision', 'regulator'].includes(entry.kind) ? '' : `${stepNames[entry.kind]}: `}${entry.label}${entry.kind === 'carry' ? ` (agreed in Q${entry.source})` : ''}. ${effectText(entry.effects)}.`;
   // Plain text of a beat, for the screen-reader announcement.
   const beatText = (round, beat) => beat < 0 ? `Quarter end. Take to your next board: ${E.optionFor(round.index, round.minute.choice).lesson}` : E.beats(round)[beat].entries.map(entryLine).join(' ');
 
@@ -465,7 +467,7 @@ Northbrook.views = (() => {
       <header><span class="mast">THE NORTHBROOK GAZETTE</span><span class="edition">Q${round.index + 1} · ${esc(q.season)}</span></header>
       <h3 class="headline">${esc(page.headline)}</h3>${page.strap ? `<p class="strap">Also: ${esc(page.strap.toLowerCase())}</p>` : ''}
       <div class="g-body"><span class="g-pic"><canvas data-thumb="${option.scene}|${q.dressing}" width="256" height="144" aria-hidden="true"></canvas>${call === 'hit' && !small && !page.broken ? '<span class="g-stamp">YOU CALLED IT</span>' : ''}</span>
-        ${small ? '' : `<p>${esc(page.body)}${page.broken ? ` ${esc(option.outcome)}` : ''}</p>`}</div>
+        ${small ? '' : `<p>${esc(page.body)}</p>`}</div>
       <div class="g-stats">${[best, worst, { m: metricById('budget'), c: moneyC }].filter((x, i, all) => x.c && all.indexOf(x) === i).map(x => `<span class="${tone(x.c)}">${icon(x.m.icon)}<b>${delta(x.m.id, x.c)}</b>${x.m.label}</span>`).join('') || '<span class="neutral"><b>=</b>Little changed</span>'}</div>
       ${round.breaches.length ? `<p class="g-banner">REGULATOR CALLED IN: ${round.breaches.map(id => redLineById(id).title.toUpperCase()).join(' & ')} RED LINE BROKEN</p>` : ''}
 
@@ -482,7 +484,7 @@ Northbrook.views = (() => {
       const alt = E.counterfactual(rounds, round.index, id), mine = E.outlook(round), theirs = E.outlook(alt);
       const runMine = choice.recurring || 0, runAlt = E.optionFor(round.index, id).recurring || 0;
       body = `<ul class="diverge">${metrics.map(metric => {
-        const diff = theirs[metric.id] - mine[metric.id], scaled = metric.id === 'budget' ? diff / 200 : diff;
+        const diff = theirs[metric.id] - mine[metric.id], scaled = metric.id === 'budget' ? diff / rules.moneyPerPoint : diff;
         const width = Math.min(50, Math.abs(scaled) * 3);
         return `<li><span class="d-name">${icon(metric.icon)}${metric.label}</span><span class="d-track"><i class="${tone(diff)}" style="width:${width}%;${diff < 0 ? `right:50%` : `left:50%`}"></i></span><b class="${tone(diff)}">${diff ? delta(metric.id, diff) : '='}</b></li>`;
       }).join('')}</ul><p class="px-foot">Bars to the right: that choice would leave things higher than yours, once everything already agreed has landed.${runMine !== runAlt ? ` Running cost after year-end: ${money(runAlt)}/qtr instead of ${money(runMine)}/qtr.` : ''}${alt.breaches.length ? ` <b class="bad">It would have broken the ${alt.breaches.map(b => redLineById(b).title.toLowerCase()).join(' and ')} red line.</b>` : ''}</p>`;
@@ -501,7 +503,7 @@ Northbrook.views = (() => {
     const snapshot = group ? group.snapshot : round.closing, change = group ? group.effects : null;
     const steps = E.beats(round).length + 1;
     return `<div class="wrap session">
-      ${round.breaches.length && beat === -1 ? `<section class="breach" role="alert">${icon('flag')}<div><b>RED LINE BROKEN: ${round.breaches.map(id => redLineById(id).title.toUpperCase()).join(' & ')}</b> ${round.breaches.map(id => esc(final ? redLineById(id).consequence.replace(/next quarter/g, 'next year') : redLineById(id).consequence)).join(' ')}${final ? ' The inspectors cap this year’s rating.' : ''}</div></section>` : ''}
+      ${round.breaches.length && beat === -1 ? `<section class="breach" role="alert">${icon('flag')}<div><b>RED LINE BROKEN: ${round.breaches.map(id => redLineById(id).title.toUpperCase()).join(' & ')}</b>${round.breaches.map(id => `<span class="breach-line">${esc(final ? redLineById(id).consequence.replace(/next quarter/g, 'next year') : redLineById(id).consequence)}</span>`).join('')}${final ? '<span class="breach-line">The inspectors cap this year’s rating.</span>' : ''}</div></section>` : ''}
       <div class="report-grid">
         <div class="report-main">${beat === -1
           // Quarter end: the front page replaces the replay stage, so the payoff and the lesson are on screen with the button.
@@ -592,7 +594,7 @@ Northbrook.views = (() => {
       <div class="report-grid">
         ${hospitalMap('final', 'Northbrook at year-end', 'hero', `<div class="cutscene ins right"><div class="kicker">YEAR-END INSPECTION</div>
           <div class="big-stamp level-${result.level}"><span>RATED</span><b>${result.rating.toUpperCase()}</b></div>
-          <h1>${esc(result.headline.title)}</h1><p>${esc(result.headline.sentence)}</p>${result.level < result.uncapped ? `<p class="capped">Without the red line, the board’s goals would have rated <b>${esc(result.uncappedRating)}</b>. It is capped because ${esc(result.reason)}.</p>` : ''}</div>`)}
+          <h1>${esc(result.headline.title)}</h1><p>${esc(result.headline.sentence)}</p>${result.level < result.uncapped ? `<p class="capped">Without the red line, the board’s goals (${result.satisfied} of 6 directors satisfied) would have rated <b>${esc(result.uncappedRating)}</b>. It is capped because ${esc(result.reason)}.</p>` : ''}</div>`)}
         <aside class="px-panel ins-side"><header class="px-title">${icon('star')}<h2>How balanced was the year?</h2></header>${radar(rounds)}
           <p class="px-foot"><span class="key ring"></span>start of year <span class="key teal"></span>year-end, coloured by status <span class="key red"></span>red line</p>
           <div class="badges">${lines.map(item => `<span class="badge ${item.met ? 'held' : 'broken'}">${icon(item.met ? 'check' : 'flag')}<b>${esc(item.title)}</b>${item.met ? 'held' : `broke Q${item.breachedIn}${item.fellFar ? `, fell far (${item.plainSevere})` : item.quartersBelow > 1 ? `, below for ${item.quartersBelow} quarters` : ''}`}</span>`).join('')}

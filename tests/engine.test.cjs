@@ -176,3 +176,11 @@ test('a measure below a knock-on threshold reads at least Concern; the Q3 story 
   assert.match(waits, /A&E/);
   assert.equal(calm, quarters[2].summary);
 });
+
+test('a knock-on never makes a measure look better than its own band', () => {
+  assert.equal(E.band('staff', 31), 'critical', 'staff far below the knock-on stays critical');
+  assert.equal(E.band('staff', 48), 'concern', 'staff just below the knock-on reads concern, not watch');
+  for (const rule of rules.knockOns) for (let v = rule.below - 20; v < rule.below; v += rule.metric === 'budget' ? 100 : 1) {
+    assert.ok(['concern', 'critical'].includes(E.band(rule.metric, v)), `${rule.metric} ${v}`);
+  }
+});

@@ -204,7 +204,7 @@ Northbrook.engine = (() => {
     if (breached.length >= 2) { level = 0; reason = `the ${breached.map(line => line.title.toLowerCase()).join(' and ')} red lines both broke`; }
     else if (repeated.length) { level = 0; reason = `${repeated[0].title.toLowerCase()} stayed below its red line for ${repeated[0].quartersBelow} quarters`; }
     else if (severe.length) { level = 0; reason = `${severe[0].title.toLowerCase()} fell far past its red line (${severe[0].plainSevere})`; }
-    return { rating: ratings[level], level, uncapped, uncappedRating: ratings[uncapped], reason, average, breached, repeated: repeated.length > 0, cards, headline: headline(rounds, breached, level) };
+    return { rating: ratings[level], level, uncapped, uncappedRating: ratings[uncapped], reason, average, satisfied: whole.filter(card => card.satisfied).length, breached, repeated: repeated.length > 0, cards, headline: headline(rounds, breached, level) };
   }
 
   const phrases = {
@@ -214,7 +214,7 @@ Northbrook.engine = (() => {
   };
   function headline(rounds, breached, level) {
     const start = initial(), end = rounds.at(-1).closing;
-    const change = id => id === 'budget' ? (end.budget - start.budget) / rules.moneyPerPoint / 2 : end[id] - start[id];
+    const change = id => id === 'budget' ? (end.budget - start.budget) / rules.moneyPerPoint : end[id] - start[id];
     const ranked = ids.map(id => ({ id, change: change(id) })).sort((a, b) => b.change - a.change);
     const best = ranked[0], worst = ranked.at(-1);
     const title = breached.length
@@ -257,10 +257,11 @@ Northbrook.engine = (() => {
   function band(metricId, amount) {
     const red = rules.redLines.find(line => line.metric === metricId);
     if (red && amount < red.min) return 'critical';
-    // Below a knock-on threshold the measure is already hurting others: at least Concern.
-    if (rules.knockOns.some(rule => rule.metric === metricId && amount < rule.below)) return 'concern';
-    if (metricId === 'budget') return amount >= 0 ? 'strong' : amount >= -2000 ? 'stable' : amount >= rules.financeWarning ? 'watch' : 'concern';
-    return amount >= 75 ? 'strong' : amount >= 58 ? 'stable' : amount >= 48 ? 'watch' : amount >= 40 ? 'concern' : 'critical';
+    const plain = metricId === 'budget' ? (amount >= 0 ? 'strong' : amount >= -2000 ? 'stable' : amount >= rules.financeWarning ? 'watch' : 'concern')
+      : amount >= 75 ? 'strong' : amount >= 58 ? 'stable' : amount >= 48 ? 'watch' : amount >= 40 ? 'concern' : 'critical';
+    // Below a knock-on threshold the measure is already hurting others: no better than Concern.
+    const hurting = rules.knockOns.some(rule => rule.metric === metricId && amount < rule.below);
+    return hurting && ['strong', 'stable', 'watch'].includes(plain) ? 'concern' : plain;
   }
 
   // The quarter's crisis text, which can depend on how the year has gone so far.

@@ -5,7 +5,8 @@
   const { quarters, roles, metrics, questions, rules } = Northbrook.content;
   const E = Northbrook.engine;
   const V = Northbrook.views;
-  const KEY = 'trust-in-balance-v3';
+  // v7 changed some numbers, so a game saved by an older build is not resumed with them.
+  const KEY = 'trust-in-balance-v7';
   const FACIL_KEY = 'trust-in-balance-facilitator';
   const $ = selector => document.querySelector(selector);
   const game = $('#game'), dockHost = $('#action-dock'), dialog = $('#dialog'), dialogBody = $('#dialog-content'), status = $('#announcement');
@@ -51,6 +52,19 @@
     if (!storageOK) return;
     try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { storageOK = false; status.textContent = 'This browser could not save the game. Keep this tab open.'; }
   }
+  // Plain-font toggle for readers who find pixel type hard work.
+  let plain = false;
+  try { plain = localStorage.getItem(FACIL_KEY + '-font') === 'plain'; } catch { /* ignore */ }
+  function applyFont() {
+    document.body.classList.toggle('plain-font', plain);
+    $('#font-btn').setAttribute('aria-pressed', String(plain));
+    for (const b of document.querySelectorAll('[data-font]')) b.setAttribute('aria-pressed', String((b.dataset.font === 'plain') === plain));
+  }
+  function setFont(on) {
+    plain = on; applyFont();
+    try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ }
+    status.textContent = plain ? 'Plain font on.' : 'Pixel font on.';
+  }
   let facilitatorOn = false;
   try { facilitatorOn = localStorage.getItem(FACIL_KEY) === 'on'; } catch { /* ignore */ }
   function setFacilitator(on) {
@@ -91,13 +105,13 @@
       game.innerHTML = V.debrief(all, state, focusSeat, debriefTab);
     }
     maps = Northbrook.pixel.mountAll(game, all.at(-1)?.closing ?? E.initial());
-    if (typeof applyFont === 'function') applyFont();
+    applyFont();
     updateMaps(true);
     tickTimer();
 
     if (focus) {
       window.scrollTo(0, 0);
-      const target = game.querySelector('.feedback') || game.querySelector('h1') || game;
+      const target = game.querySelector('.feedback') || game.querySelector('h1') || game.querySelector('#dialogue [data-action="step-next"], #dialogue [data-action="next"]') || game;
       target.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
@@ -114,12 +128,12 @@
         view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: q.zone, dressing: q.dressing, scene: null, done: false };
       } else if (state.phase === 'report') {
         const round = all.at(-1), q = quarters[round.index], option = E.optionFor(round.index, round.minute.choice);
-        const entry = beat >= 0 ? round.entries[beat] : null;
-        const floaters = entry ? Object.entries(entry.effects).filter(([, c]) => c).slice(0, 3).map(([m, c]) => ({ text: `${metrics.find(x => x.id === m).label} ${V.delta(m, c)}`, good: c > 0 })) : [];
-        view = { snapshot: entry ? entry.snapshot : round.closing, zone: Northbrook.pixel.SCENES[option.scene]?.zone ?? q.zone, dressing: q.dressing,
-          signText: entry && entry.kind !== 'decision' ? V.stepNames[entry.kind].toUpperCase() : null,
-          scene: option.scene, done: beat === -1 || (entry && entry.kind !== 'decision'), restart: restart && beat === 0, floaters,
-          caption: entry ? `${V.stepNames[entry.kind]}: ${entry.label}` : `End of Q${round.index + 1}` };
+        const group = beat >= 0 ? E.beats(round)[beat] : null;
+        const floaters = group ? Object.entries(group.effects).filter(([, c]) => c).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3).map(([m, c]) => ({ text: `${metrics.find(x => x.id === m).label} ${V.delta(m, c)}`, good: c > 0 })) : [];
+        view = { snapshot: group ? group.snapshot : round.closing, zone: Northbrook.pixel.SCENES[option.scene]?.zone ?? q.zone, dressing: q.dressing,
+          signText: group && group.kind !== 'decision' ? V.beatNames[group.kind].toUpperCase() : null,
+          scene: option.scene, done: beat === -1 || (group && group.kind !== 'decision'), restart: restart && beat === 0, floaters,
+          caption: group ? V.beatNames[group.kind] : `End of Q${round.index + 1}` };
       } else {
         const level = all.length === quarters.length ? E.verdict(all, state.seats).level : 1;
         view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: null, dressing: level >= 2 ? 'celebrate' : 'inspect', scene: null, caption: 'Northbrook at year-end' };
@@ -157,6 +171,9 @@
   }
 
   function refreshReport(focusAction) {
+    // The step text goes to the page's live region: replaced nodes are not reliably read out.
+    const current = rounds().at(-1);
+    if (current) status.textContent = V.beatText(current, beat);
     // The end of the quarter adds the Gazette and panels, so re-render fully there.
     // Enter on the focused button goes on to the next quarter, as the key list says.
     if (beat === -1) { render(false); const target = game.querySelector('#dialogue [data-action="next"]') || game.querySelector('#narration'); target?.focus({ preventScroll: true }); return; }
@@ -170,9 +187,10 @@
       (target || game.querySelector('#dialogue [aria-current="step"]'))?.focus({ preventScroll: true });
       return;
     }
+    const groups = E.beats(round);
     dlg.outerHTML = V.dialogue(round, beat);
     Northbrook.pixel.portraits(game.querySelector('#dialogue'));
-    $('#hud-slot').innerHTML = V.hud({ snapshot: round.entries[beat].snapshot, change: round.entries[beat].effects, title: `Step ${beat + 1} of ${round.entries.length + 1}` });
+    $('#hud-slot').innerHTML = V.hud({ snapshot: groups[beat].snapshot, change: groups[beat].effects, title: `Step ${beat + 1} of ${groups.length + 1}` });
     $('#water-slot').innerHTML = V.waterfall(round, beat);
     updateMaps(true);
     const target = focusAction ? game.querySelector(`#dialogue [data-action="${focusAction}"]:not([disabled])`) : null;
@@ -239,6 +257,7 @@
   }
 
   // ---------- events ----------
+  let pending = null;        // new-game settings waiting for "replace the saved game?"
   document.addEventListener('submit', event => {
     event.preventDefault();
     const form = event.target;
@@ -253,7 +272,6 @@
       if (answer !== null) answerQuiz(Number(answer));
     }
   });
-  let pending = null;
 
   document.addEventListener('change', event => {
     const input = event.target;
@@ -295,12 +313,13 @@
       case 'journal': if (state) openDialog(V.journal(all, state.seats)); break;
       case 'download': downloadMinutes(); break;
       case 'board-pack': if (state?.phase === 'decision') openDialog(V.boardPack(all.length, all)); break;
-      case 'font-pixel': case 'font-plain': plain = action === 'font-plain'; applyFont(); try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ } break;
+      case 'font-pixel': case 'font-plain': setFont(action === 'font-plain'); break;
       case 'all-seats': for (const box of game.querySelectorAll('input[name="seat"]')) box.checked = true; $('#seat-error').hidden = true; break;
       // A game saved mid-replay picks up at the start of that quarter's replay.
       case 'resume': state = structuredClone(saved); selected = ''; beat = state.phase === 'report' ? 0 : -1; compareId = ''; quarterStart = Date.now(); enterGame(); render(); break;
       case 'confirm-start': { const settings = pending; pending = null; dialog.close(); if (settings) begin(settings); break; }
-      case 'leave': recall = null; state = null; selected = ''; if (history.state?.inGame) history.replaceState(null, ''); render(); break;
+      // Leaving goes back one history step, so Back and Exit never pile up entries.
+      case 'leave': if (history.state?.inGame) history.back(); else { recall = null; state = null; selected = ''; render(); } break;
       case 'skip-warmup': if (state?.phase === 'baseline') { state.answers.baseline = []; state.quizLocked = false; quarterStart = Date.now(); go('decision'); } break;
       case 'begin-year': quarterStart = Date.now(); go('decision'); break;
       case 'quiz-next': nextQuestion(); break;
@@ -341,8 +360,8 @@
         dialog.close(); go('report');
         break;
       case 'beat': beat = Number(control.dataset.beat); refreshReport(); break;
-      case 'step-next': { const n = all.at(-1).entries.length; beat = beat >= 0 && beat < n - 1 ? beat + 1 : -1; refreshReport(beat === -1 ? 'beat-replay' : 'step-next'); break; }
-      case 'step-back': beat = beat === -1 ? all.at(-1).entries.length - 1 : Math.max(0, beat - 1); refreshReport('step-back'); break;
+      case 'step-next': { const n = E.beats(all.at(-1)).length; beat = beat >= 0 && beat < n - 1 ? beat + 1 : -1; refreshReport(beat === -1 ? 'beat-replay' : 'step-next'); break; }
+      case 'step-back': beat = beat === -1 ? E.beats(all.at(-1)).length - 1 : Math.max(0, beat - 1); refreshReport('step-back'); break;
       case 'step-end': beat = -1; refreshReport('beat-replay'); break;
       case 'beat-replay': beat = 0; refreshReport('step-next'); break;
       case 'compare':
@@ -390,15 +409,7 @@
   $('#facil-btn').addEventListener('click', () => { setFacilitator(!facilitatorOn); tickTimer(); });
   window.addEventListener('afterprint', () => document.body.classList.remove('printing-cards'));
 
-  // Plain-font toggle for readers who find pixel type hard work.
-  let plain = false;
-  try { plain = localStorage.getItem(FACIL_KEY + '-font') === 'plain'; } catch { /* ignore */ }
-  const applyFont = () => {
-    document.body.classList.toggle('plain-font', plain);
-    $('#font-btn').setAttribute('aria-pressed', String(plain));
-    for (const b of document.querySelectorAll('[data-font]')) b.setAttribute('aria-pressed', String((b.dataset.font === 'plain') === plain));
-  };
-  $('#font-btn').addEventListener('click', () => { plain = !plain; applyFont(); try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ } status.textContent = plain ? 'Plain font on.' : 'Pixel font on.'; });
+  $('#font-btn').addEventListener('click', () => setFont(!plain));
   applyFont();
   document.body.classList.toggle('facilitator', facilitatorOn);
   $('#facil-btn').setAttribute('aria-pressed', String(facilitatorOn));

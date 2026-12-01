@@ -96,7 +96,7 @@ async function playYear(browser, route, n, viewport) {
     let steps = 0;
     const speakers = [];
     while (await page.locator('[data-action="step-next"]').count()) {
-      speakers.push(await page.locator('#dialogue .speaker').innerText());
+      speakers.push(await page.locator('#narration').innerText());
       await layoutChecks(page, `${tag} Q${q + 1} step ${steps + 1}`, { desktop, fold });
       await page.locator('[data-action="step-next"]').click(); steps++;
       if (steps > 9) { check(false, `${tag}: replay never ends`); break; }
@@ -104,7 +104,11 @@ async function playYear(browser, route, n, viewport) {
     await page.locator('.gazette').waitFor();
     // An earlier choice that should come back does: borrowing staff from the neighbour you diverted to.
     const echoed = E.optionFor(q, route[q]).echoes?.some(echo => route.slice(0, q).includes(echo.after));
-    if (echoed) check(speakers.some(text => /COMES BACK/.test(text)), `${tag} Q${q + 1}: the earlier choice did not come back`);
+    if (echoed) check(speakers.some(text => /Comes back:/.test(text)), `${tag} Q${q + 1}: the earlier choice did not come back`);
+    check(steps <= 3, `${tag} Q${q + 1}: replay has ${steps} steps (at most 3 beats)`);
+    // A broken red line takes the front page.
+    const broke = E.history(route.slice(0, q + 1).map(choice => ({ choice })))[q].breaches;
+    if (broke.length) check(/RED LINE|SPECIAL MEASURES|TROLLEYS|INSPECTORS|STILL/.test(await page.locator('.report-main .gazette .headline').innerText()), `${tag} Q${q + 1}: red line broke but the headline ignores it`);
     if (echoed) echoes++;
     await layoutChecks(page, `${tag} Q${q + 1} end`, { desktop, fold });
     // Money bridge adds up.

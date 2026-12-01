@@ -159,3 +159,20 @@ test('falling far past a red line is Inadequate; the uncapped rating is reported
   assert.ok(result.uncapped > result.level, 'the score alone would rate higher');
   assert.match(result.reason, /money/);
 });
+
+test('the replay groups every quarter into at most three beats, in ledger order, losing nothing', () => {
+  const paths = quarters.reduce((prefixes, quarter) => prefixes.flatMap(prefix => quarter.options.map(option => [...prefix, option.id])), [[]]);
+  for (const path of paths) for (const round of year(...path.map(id => [id]))) {
+    const beats = E.beats(round);
+    assert.ok(beats.length <= 3 && beats[0].kind === 'decision');
+    assert.deepEqual(beats.flatMap(beat => beat.entries), round.entries);
+    assert.deepEqual(beats.at(-1).snapshot, round.closing);
+  }
+});
+
+test('a measure below a knock-on threshold reads at least Concern; the Q3 story follows the year', () => {
+  for (const rule of rules.knockOns) assert.ok(['concern', 'critical'].includes(E.band(rule.metric, rule.below - 1)), rule.label);
+  const waits = E.opening(2, { ...E.initial(), access: 45 }), calm = E.opening(2, E.initial());
+  assert.match(waits, /A&E/);
+  assert.equal(calm, quarters[2].summary);
+});

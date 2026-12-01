@@ -10,13 +10,16 @@ Northbrook.content = (() => {
   const rules = {
     redLines: [
       { id: 'safety', metric: 'safety', min: 55, severe: 50, plainSevere: 'below 50', title: 'Safety', plain: 'Safety never drops below 55',
-        headline: 'INSPECTORS SENT IN AS SAFETY SLIPS AT NORTHBROOK',
+        headline: 'INSPECTORS SENT IN AS SAFETY SLIPS AT NORTHBROOK', still: 'SAFETY STILL BELOW THE LINE AT NORTHBROOK',
+        story: 'Safety fell below the line the board promised never to cross. Inspectors arrive next week.',
         consequence: 'The regulator sends inspectors. Public confidence falls 6 next quarter.', penalty: { trust: -6 } },
       { id: 'access', metric: 'access', min: 35, severe: 30, plainSevere: 'below 30', title: 'Access', plain: 'Access never drops below 35',
-        headline: 'PATIENTS LEFT ON TROLLEYS FOR HOURS',
+        headline: 'PATIENTS LEFT ON TROLLEYS FOR HOURS', still: 'STILL NO WAY THROUGH A&E AT NORTHBROOK',
+        story: 'Access fell below the line. Patients waited on trolleys in the corridor through the night.',
         consequence: 'Patients are left waiting on trolleys. Confidence falls 4 and experience falls 3 next quarter.', penalty: { trust: -4, experience: -3 } },
       { id: 'budget', metric: 'budget', min: -5000, severe: -6000, plainSevere: 'a deficit beyond £6.0m', title: 'Money', plain: 'The deficit never goes beyond £5.0m',
-        headline: 'NORTHBROOK PUT INTO FINANCIAL SPECIAL MEASURES',
+        headline: 'NORTHBROOK PUT INTO FINANCIAL SPECIAL MEASURES', still: 'NORTHBROOK STILL IN THE RED',
+        story: 'The deficit went past £5.0m. NHS England is sending in turnaround advisers.',
         consequence: 'NHS England puts the trust into financial special measures. Turnaround advisers cost £300k and confidence falls 4.', penalty: { budget: -300, trust: -4 } },
     ],
     knockOns: [
@@ -27,6 +30,8 @@ Northbrook.content = (() => {
     // A correct prediction earns the board credit with the regulator next quarter.
     foresight: { label: 'The board saw the risk coming', effects: { trust: 2 } },
     financeWarning: -3500,
+    // How much money counts as one point when money is compared with a 0–100 measure.
+    moneyPerPoint: 200,
     recurringLimit: 400,
   };
 
@@ -227,7 +232,7 @@ Northbrook.content = (() => {
         { id: 'press', value: '5pm', label: 'news deadline', detail: 'The reporter wants a response today. You can admit what you do not know yet and give a date for a full update.' },
         { id: 'reporting', value: 'Weekly', label: 'data the team can check', detail: 'Analysts can check a small weekly scorecard. A bigger report would take them away from fixing things.' },
       ],
-      pressure: 'Bad headlines and a busy autumn',
+      pressure: 'Bad headlines and an early cold snap',
       headwind: { budget: -300, access: -2, safety: -2, staff: -1, trust: -5 },
       options: [
         { id: 'statement', title: 'Issue a short statement', headline: 'HOSPITAL BOSSES SAY LITTLE', helps: ['staff', 'budget'], hurts: ['trust'], tag: 'Focus', scene: 'statement',
@@ -364,16 +369,16 @@ Northbrook.content = (() => {
   // Facilitator crib. Timings come from the simulated group session and should
   // be replaced with measured times after a real pilot.
   const facilitator = {
-    timing: 'Plan 45 minutes for a group: 5 to choose roles, about 8 per quarter, 8 for the year-end. A solo player takes about 15.',
+    timing: 'Plan 50 minutes for a group (45 if brisk): 5 to choose roles, about 9 per quarter, 8 for the year-end. A solo player takes about 15.',
     quarters: [
       { ask: 'Staff or money? Agency nurses protect tired staff but cost twice as much. Who wins this quarter, and why?',
-        watch: 'If they pick agency, point at “Already agreed” in the board pack next quarter. If they don’t, ask the MD what happens to safety.', minutes: 9 },
+        watch: 'If they pick agency, point at “Already agreed” in the board pack next quarter. If they don’t, ask the MD what happens to safety.', minutes: 10 },
       { ask: 'Are we short of beds, staff, or a way home? Point to one piece of evidence on screen.',
         watch: 'Extra beds look obvious. Ask “who staffs them?”, then show the knock-on step in the replay.', minutes: 8 },
       { ask: 'What can we say today that we will still stand behind in three months?',
         watch: 'Facing the cameras is popular. Ask what it commits the board to deliver next quarter.', minutes: 8 },
       { ask: 'Everyone: which of your own goals would you give up to protect someone else’s?',
-        watch: 'Point at the money bar and its red-line notch before they vote: how much room is left?', minutes: 8 },
+        watch: 'Check all three red lines before they vote. If the memo says a line goes before they decide, ask which card stops it.', minutes: 8 },
     ],
     debrief: 'Each role names one decision that hurt their goals. Was it worth it for the hospital? What evidence would have changed the vote?',
   };

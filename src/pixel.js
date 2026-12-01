@@ -346,9 +346,11 @@ Northbrook.pixel = (() => {
     const t0 = performance.now();
     const now = () => (performance.now() - t0) / 1000;
 
-    function frame() {
+    // The art moves in steps, so about 15 frames a second is plenty and saves the laptop's battery.
+    let lastDraw = -1;
+    function frame(time) {
       if (!alive) return;
-      draw(still ? 30 : now());
+      if (still || time - lastDraw >= 66) { draw(still ? 30 : now()); lastDraw = time; }
       if (!still && visible) raf = requestAnimationFrame(frame);
     }
     function draw(t) { drawWorld(c, view, t, still || view.done ? 99 : t - view.sceneAt, still); }
@@ -468,10 +470,20 @@ Northbrook.pixel = (() => {
       }
     }
     const still = reduced();
-    let raf = 0, alive = true; const t0 = performance.now();
-    const tick = now => { if (!alive) return; draw(still ? 2 : (now - t0) / 1000); if (!still) raf = requestAnimationFrame(tick); };
+    let raf = 0, alive = true, visible = true, lastDraw = -1; const t0 = performance.now();
+    const tick = now => {
+      if (!alive) return;
+      if (still || now - lastDraw >= 66) { draw(still ? 2 : (now - t0) / 1000); lastDraw = now; }
+      if (!still && visible) raf = requestAnimationFrame(tick);
+    };
+    // Stop drawing the title scene once it scrolls out of view.
+    const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting; cancelAnimationFrame(raf);
+      if (visible && alive) raf = requestAnimationFrame(tick);
+    }) : null;
+    io?.observe(canvas);
     raf = requestAnimationFrame(tick);
-    return { destroy() { alive = false; cancelAnimationFrame(raf); } };
+    return { destroy() { alive = false; cancelAnimationFrame(raf); io?.disconnect(); } };
   }
 
   function portrait(canvas, spec) {

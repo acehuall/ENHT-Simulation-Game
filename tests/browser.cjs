@@ -149,6 +149,13 @@ async function answerAll(page, count) {
   assert.equal(await desk.locator('#dialog .intel-card').count(), 3);
   await desk.keyboard.press('Escape');
 
+  // The browser's Back button returns to the welcome screen with the game saved.
+  await desk.goBack();
+  await desk.locator('[data-action="resume"]').waitFor();
+  assert.ok(desk.url().endsWith('index.html'), 'Back stays in the game');
+  await act(desk, 'resume').click();
+  await desk.locator('.proposals').waitFor();
+
   // 2. Solo on a phone, with the warm-up.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   watch(phone);

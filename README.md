@@ -10,7 +10,7 @@ The reports are the game: players read RPG-style stat bars that show the pressur
 
 | | Group (3–6 players, one screen) | Solo |
 |---|---|---|
-| Time | about 45 minutes | about 15 minutes |
+| Time | about 50 minutes (45 if brisk) | about 15 minutes |
 | Setup | "A group round one screen", give each player a role (or select all six) | "Just me", pick one role |
 | Facilitator | Turn on **Facilitator** in the top bar: each quarter shows a prompt and a timer | Not needed |
 
@@ -43,7 +43,7 @@ Red lines, knock-on effects and the foresight credit live in the `rules` object 
 - **Red lines** (checked at every quarter end): safety ≥ 55, access ≥ 35, deficit no worse than £5.0m. Breaking one brings a regulator response the next quarter and caps the year-end rating at *Requires improvement*. Two broken lines, one left broken for two quarters, or one broken badly (safety below 50, access below 30, a deficit beyond £6.0m) means *Inadequate*.
 - **Echoes:** some options change when they follow an earlier choice (`echoes` in `src/content.js`): borrow staff from the hospital you sent your ambulances to and only half arrive.
 - **Roles:** each has three goals weighted 3/2/1. One is a headline target, one a never-below line, and one belongs to a colleague. A role is satisfied when it meets its headline goal and at least one other. No route through the year satisfies all six.
-- **Rating:** the average role score of the players at the table, capped by red-line breaches.
+- **Rating:** the average score of all six roles, filled seats or not (the inspectors judge the whole hospital), capped by red-line breaches.
 
 ## Changing the numbers
 

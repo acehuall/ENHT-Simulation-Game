@@ -83,6 +83,23 @@ Northbrook.engine = (() => {
     return snap;
   }
 
+  // The replay groups the ledger into at most three beats, so a quarter plays in
+  // three steps: the decision (and anything it brings back), what was already
+  // coming (earlier deals, regulator, credit, outside pressure), then knock-ons.
+  const beatOf = kind => kind === 'decision' || kind === 'echo' ? 'decision' : kind === 'system' ? 'system' : 'coming';
+  function beats(round) {
+    const groups = [];
+    round.entries.forEach((entry, index) => {
+      const kind = beatOf(entry.kind), last = groups.at(-1);
+      if (last?.kind === kind) last.entries.push(entry); else groups.push({ kind, first: index, entries: [entry] });
+    });
+    return groups.map(group => {
+      const effects = {};
+      for (const entry of group.entries) for (const [id, change] of Object.entries(entry.effects)) effects[id] = (effects[id] || 0) + change;
+      return { ...group, effects, snapshot: group.entries.at(-1).snapshot, last: group.first + group.entries.length - 1 };
+    });
+  }
+
   // Prediction: which care measure (not money) will take the biggest hit this quarter?
   function prediction(round, predicted) {
     const changes = care.map(id => ({ id, change: round.closing[id] - round.opening[id] })).sort((a, b) => a.change - b.change);
@@ -112,7 +129,7 @@ Northbrook.engine = (() => {
       const lowest = values.length ? Math.min(...values) : initial()[line.metric];
       const first = values.findIndex(value => value < line.min);
       const quartersBelow = values.filter(value => value < line.min).length;
-      return { ...line, lowest, met: first === -1, breachedIn: first === -1 ? null : first + 1, quartersBelow, severe: values.some(value => value < line.severe) };
+      return { ...line, lowest, met: first === -1, breachedIn: first === -1 ? null : first + 1, quartersBelow, fellFar: values.some(value => value < line.severe) };
     });
   }
 
@@ -177,7 +194,7 @@ Northbrook.engine = (() => {
     const lines = redLines(rounds);
     const breached = lines.filter(line => !line.met);
     const repeated = lines.filter(line => line.quartersBelow >= 2);
-    const severe = lines.filter(line => line.severe);
+    const severe = lines.filter(line => line.fellFar);
     const cards = seats.map(id => scoreRole(id, rounds, true));
     const whole = roles.map(role => scoreRole(role.id, rounds, true));
     const average = Math.round(whole.reduce((sum, card) => sum + card.score, 0) / whole.length);
@@ -197,7 +214,7 @@ Northbrook.engine = (() => {
   };
   function headline(rounds, breached, level) {
     const start = initial(), end = rounds.at(-1).closing;
-    const change = id => id === 'budget' ? (end.budget - start.budget) / 400 : end[id] - start[id];
+    const change = id => id === 'budget' ? (end.budget - start.budget) / rules.moneyPerPoint / 2 : end[id] - start[id];
     const ranked = ids.map(id => ({ id, change: change(id) })).sort((a, b) => b.change - a.change);
     const best = ranked[0], worst = ranked.at(-1);
     const title = breached.length
@@ -240,6 +257,8 @@ Northbrook.engine = (() => {
   function band(metricId, amount) {
     const red = rules.redLines.find(line => line.metric === metricId);
     if (red && amount < red.min) return 'critical';
+    // Below a knock-on threshold the measure is already hurting others: at least Concern.
+    if (rules.knockOns.some(rule => rule.metric === metricId && amount < rule.below)) return 'concern';
     if (metricId === 'budget') return amount >= 0 ? 'strong' : amount >= -2000 ? 'stable' : amount >= rules.financeWarning ? 'watch' : 'concern';
     return amount >= 75 ? 'strong' : amount >= 58 ? 'stable' : amount >= 48 ? 'watch' : amount >= 40 ? 'concern' : 'critical';
   }
@@ -268,7 +287,7 @@ Northbrook.engine = (() => {
     return questions[kind].map((question, index) => ({ ...question, answer: answers[index], passed: answers[index] === question.correct }));
   }
 
-  return { initial, resolve, history, counterfactual, outlook, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
+  return { initial, resolve, history, counterfactual, outlook, beats, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
     scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById };
 })();
 

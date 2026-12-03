@@ -45,13 +45,18 @@
     loadNote = check.why === 'rules' ? 'A game saved with an earlier version of the rules can’t be continued here. Start a new year.' : 'A saved game here could not be read, so it was set aside. Start a new year.';
     return null;
   }
-  // Another tab (or a second copy of the game) may have saved since this one did.
-  // A save never overwrites a newer one: same game further on, or a newer game.
-  function newerElsewhere() {
+  // The game to offer on the start screen: the stored one, or, when this browser
+  // can't save, the copy kept in this tab (so Exit never loses an unsaved year).
+  const latest = () => storageOK ? load() : saved;
+  // Each tab remembers which save it last wrote or loaded. Any other valid save in
+  // storage, older or newer, means another tab has moved on: this tab stops saving
+  // until the players choose which game to keep.
+  let seen = null;
+  const stamp = data => data ? `${data.startedAt}:${data.rev ?? 0}` : '';
+  function conflict() {
+    if (!storageOK) return false;
     const stored = readStored();
-    if (!stored || !state || !E.checkSave(stored).ok) return null;
-    if (stored.startedAt === state.startedAt) return (stored.rev ?? 0) > (state.rev ?? 0) ? stored : null;
-    return stored.startedAt > state.startedAt ? stored : null;
+    return !!stored && E.checkSave(stored).ok && stamp(stored) !== stamp(seen);
   }
   function showNotice(kind) {
     const text = {
@@ -63,18 +68,33 @@
     notice.hidden = false;
   }
   function clearNotice() { notice.hidden = true; notice.innerHTML = ''; delete notice.dataset.kind; }
+  // Leaving a game ends a conflict (there is nothing left to save); a save failure stays.
+  const clearConflict = () => { if (notice.dataset.kind === 'conflict') clearNotice(); };
   function save(force = false) {
     if (!storageOK) { saved = structuredClone(state); return; }
-    if (!force && (notice.dataset.kind === 'conflict' || newerElsewhere())) { showNotice('conflict'); return; }
+    if (!force && (notice.dataset.kind === 'conflict' || conflict())) { showNotice('conflict'); return; }
     state.rev = (state.rev ?? 0) + 1;
     state.rules = E.fingerprint;
     saved = structuredClone(state);
-    try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { storageOK = false; showNotice('failed'); }
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); seen = { startedAt: saved.startedAt, rev: saved.rev }; } catch { storageOK = false; showNotice('failed'); }
+  }
+  function adopt(data) { state = structuredClone(data); seen = storageOK ? { startedAt: data.startedAt, rev: data.rev ?? 0 } : seen; }
+  // Redraw the start screen for a save made elsewhere, keeping what has been filled in.
+  function refreshWelcome() {
+    const form = game.querySelector('#start-form');
+    const kept = form ? [...form.querySelectorAll('input')].map(input => [input.name, input.value, input.checked]) : [];
+    const active = document.activeElement?.closest?.('#start-form input');
+    saved = latest(); render(false);
+    for (const input of game.querySelectorAll('#start-form input')) {
+      const match = kept.find(([name, value]) => name === input.name && value === input.value);
+      if (match) input.checked = match[2];
+      if (active && active.name === input.name && active.value === input.value) input.focus();
+    }
   }
   window.addEventListener('storage', event => {
     if (event.key !== KEY && event.key !== null) return;
-    if (!state) { saved = load(); if (!recall) render(false); return; }
-    if (newerElsewhere()) showNotice('conflict');
+    if (!state) { if (!recall) refreshWelcome(); else saved = latest(); return; }
+    if (conflict()) showNotice('conflict');
   });
   // Plain-font toggle for readers who find pixel type hard work.
   let plain = false;
@@ -248,15 +268,16 @@
   }
 
   function begin(settings) {
-    clearNotice();
+    clearConflict();
     state = { version: 3, rules: E.fingerprint, rev: 0, startedAt: Date.now(), mode: settings.mode, seats: settings.seats, phase: settings.warmup ? 'baseline' : 'decision', minutes: [], answers: { baseline: [], transfer: [] }, quizLocked: false };
     selected = ''; draft = {}; beat = 0; compareId = ''; quarterStart = Date.now();
-    enterGame(); save(); render();
+    // Starting a new year replaces whatever is stored (the players said so, or there was nothing).
+    enterGame(); save(true); render();
   }
   // The browser's Back button returns to the welcome screen (the game is saved)
   // instead of leaving the page.
   function enterGame() { if (!history.state?.inGame) history.pushState({ inGame: true }, ''); }
-  window.addEventListener('popstate', () => { if (state || recall) { recall = null; state = null; selected = ''; if (dialog.open) dialog.close(); render(); } });
+  window.addEventListener('popstate', () => { if (state || recall) { recall = null; state = null; selected = ''; clearConflict(); saved = latest(); if (dialog.open) dialog.close(); render(); } });
   function go(phase) { state.phase = phase; save(); render(); }
 
   // ---------- downloads and printing ----------
@@ -304,7 +325,7 @@
       const seats = data.getAll('seat').filter(id => roles.some(role => role.id === id));
       const settings = { mode: data.get('mode') === 'solo' ? 'solo' : 'group', seats, warmup: data.has('warmup') };
       if (!seats.length) { const error = $('#seat-error'); error.hidden = false; form.querySelector('input[name="seat"]').focus(); return; }
-      saved = load();   // another tab may have saved since this screen was drawn
+      saved = latest();   // another tab may have saved since this screen was drawn
       if (saved) { pending = settings; openDialog(V.confirmNew()); } else begin(settings);
     } else if (form.id === 'quiz-form') {
       const answer = new FormData(form).get('answer');
@@ -355,12 +376,16 @@
       case 'font-pixel': case 'font-plain': setFont(action === 'font-plain'); break;
       case 'all-seats': for (const box of game.querySelectorAll('input[name="seat"]')) box.checked = true; $('#seat-error').hidden = true; break;
       // A game saved mid-replay picks up at the start of that quarter's replay.
-      case 'take-newest': clearNotice(); state = load(); saved = state; if (!state) { render(); break; } selected = ''; draft = {}; beat = state.phase === 'report' ? 0 : -1; compareId = ''; if (dialog.open) dialog.close(); render(); break;
-      case 'take-over': clearNotice(); state.rev = Math.max(state.rev ?? 0, readStored()?.rev ?? 0); save(true); break;
-      case 'resume': saved = load(); if (!saved) { render(); break; } clearNotice(); state = structuredClone(saved); selected = ''; beat = state.phase === 'report' ? 0 : -1; compareId = ''; quarterStart = Date.now(); enterGame(); render(); break;
+      case 'take-newest': {
+        clearConflict(); const newest = load(); saved = newest;
+        if (!newest) { state = null; render(); break; }
+        adopt(newest); selected = ''; draft = {}; beat = state.phase === 'report' ? 0 : -1; compareId = ''; quarterStart = Date.now(); if (dialog.open) dialog.close(); enterGame(); render(); break;
+      }
+      case 'take-over': clearConflict(); if (state) save(true); break;
+      case 'resume': saved = latest(); if (!saved) { render(); break; } clearConflict(); adopt(saved); selected = ''; beat = state.phase === 'report' ? 0 : -1; compareId = ''; quarterStart = Date.now(); enterGame(); render(); break;
       case 'confirm-start': { const settings = pending; pending = null; dialog.close(); if (settings) begin(settings); break; }
       // Leaving goes back one history step, so Back and Exit never pile up entries.
-      case 'leave': if (history.state?.inGame) history.back(); else { recall = null; state = null; selected = ''; render(); } break;
+      case 'leave': if (history.state?.inGame) history.back(); else { recall = null; state = null; selected = ''; clearConflict(); saved = latest(); render(); } break;
       case 'skip-warmup': if (state?.phase === 'baseline') { state.answers.baseline = []; state.quizLocked = false; quarterStart = Date.now(); go('decision'); } break;
       case 'begin-year': quarterStart = Date.now(); go('decision'); break;
       case 'quiz-next': nextQuestion(); break;
@@ -400,6 +425,8 @@
       case 'predict': case 'owner':
         draft[action === 'predict' ? 'prediction' : 'owner'] = action === 'predict' ? control.dataset.metric : control.dataset.role;
         openDialog(V.lockIn(all, selected, draft, state.seats), `[data-action="${action}"][aria-pressed="true"]`);
+        // After the bar, bring the reviewer row into view (on a laptop it sits below the fold).
+        if (action === 'predict' && !draft.owner) dialogBody.querySelector('.owner-row')?.scrollIntoView({ block: 'center' });
         break;
       case 'commit':
         if (!(selected && draft.prediction && draft.owner) || state.phase !== 'decision') break;

@@ -637,3 +637,11 @@ dialog .money-after { margin: 4px 0 10px; }
 .hud.compact.ahead .stat, .hud.compact.ahead .stat-pick { grid-template-columns: 22px 98px minmax(0, 1fr) 70px 78px; } .hud.compact.ahead .pop { display: block; }
 @media (max-width: 640px) { .hud.compact.ahead .stats .stat, .hud.compact.ahead .stats .stat-pick { grid-template-columns: 18px minmax(0, 1fr) auto auto; } }
 @media (max-width: 640px) { .dock-inner small.dock-money { display: block; font-size: .78rem; } }
+
+/* Round 2 */
+/* Focus on gold buttons: a navy ring inside a light edge, so it shows on a cream button. */
+.btn.gold:focus-visible { outline: 4px solid #0b1020; outline-offset: -8px; box-shadow: inset 0 0 0 4px #fffbe8; }
+/* Keyboard focus in a long dialog stays clear of the sticky Back / Lock-in footer. */
+#dialog { scroll-padding-block: 24px 96px; }
+.table-scene.reacting .tabletop span { visibility: hidden; }
+.facil .timer { white-space: nowrap; }

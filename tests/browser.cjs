@@ -253,7 +253,7 @@ async function answerAll(page, count) {
   // The reviewer is judged against what actually fell: Q1 agency hurts experience most, not access.
   await quarter(money, 'agency', 'access', 'coo');
   await act(money, 'step-end').click();
-  assert.match(await money.locator('.stamps .stamp-line').nth(1).innerText(), /WRONG PERSON[\s\S]*Experience took the hit[\s\S]*CN/);
+  assert.match(await money.locator('.stamps .stamp-line').nth(1).innerText(), /WRONG PERSON[\s\S]*Experience took the biggest hit[\s\S]*CN/);
   await act(money, 'next').click();
   for (const option of ['virtual', 'briefing']) { await quarter(money, option); await act(money, 'step-end').click(); await act(money, 'next').click(); }
   await money.locator('[data-option="aid"]').click();
@@ -330,6 +330,87 @@ async function answerAll(page, count) {
   assert.match(await echo.locator('[data-option="aid"] .p-line.echo').innerText(), /Q1 choice comes back/);
   assert.equal(await echo.locator('.p-line.echo').count(), 1, 'only the card that echoes is flagged');
   await echo.close();
+
+  // 5g. Round-2 fixes.
+  // Blocked storage: Exit then Continue resumes the year kept in this tab; New game asks first.
+  const blocked = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(blocked);
+  await blocked.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }));
+  await blocked.goto(url);
+  await start(blocked, ['coo'], { solo: true });
+  await quarter(blocked, 'pause', 'access', 'coo'); await act(blocked, 'step-end').click(); await act(blocked, 'next').click();
+  await act(blocked, 'leave').click();
+  await act(blocked, 'resume').click();
+  await blocked.locator('.proposals').waitFor();
+  assert.match(await blocked.locator('.crisis .kicker').innerText(), /Q2/, 'Continue resumes the unsaved year from this tab');
+  await act(blocked, 'leave').click();
+  await start(blocked, ['cfo'], { solo: true });
+  assert.equal(await blocked.locator('#dialog [data-action="confirm-start"]').count(), 1, 'New game asks before dropping the unsaved year');
+  await blocked.close();
+
+  // A save that starts failing: Continue keeps the newest decisions and the warning stays.
+  const quota = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(quota);
+  await quota.goto(url);
+  await start(quota, ['coo'], { solo: true });
+  await quarter(quota, 'pause', 'access', 'coo'); await act(quota, 'step-end').click(); await act(quota, 'next').click();
+  await quota.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await quarter(quota, 'cancel', 'access', 'coo'); await act(quota, 'step-end').click(); await act(quota, 'next').click();
+  await act(quota, 'leave').click();
+  assert.match(await quota.locator('.resume').innerText(), /2 of 4/);
+  await act(quota, 'resume').click();
+  assert.match(await quota.locator('.crisis .kicker').innerText(), /Q3/, 'Continue resumes the newest, unsaved decisions');
+  assert.match(await quota.locator('#notice').innerText(), /could not save/, 'the save warning stays while saving is off');
+  await quota.close();
+
+  // Two tabs: "Keep this tab's game" holds, and the other tab is warned rather than overwriting it.
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const older = await ctx.newPage(), newer = await ctx.newPage();
+  watch(older); watch(newer);
+  await older.goto(url); await newer.goto(url);
+  await start(older, ['ceo'], { solo: true });
+  await quarter(older, 'divert', 'experience', 'cno'); await act(older, 'step-end').click(); await act(older, 'next').click();
+  // The other tab's start screen updates without losing what has been ticked there.
+  await newer.locator('.role-card:has(input[value="cfo"])').click();
+  await newer.locator('input[name="warmup"]').check();
+  await quarter(older, 'partner', 'staff', 'cpo');
+  await newer.locator('[data-action="resume"]').waitFor();
+  assert.equal(await newer.locator('input[name="seat"][value="cfo"]').isChecked(), true, 'a save in another tab keeps the ticked seats');
+  assert.equal(await newer.locator('input[name="warmup"]').isChecked(), true, 'and the warm-up box');
+  await newer.locator('input[name="warmup"]').uncheck();
+  await newer.locator('#start-form button[type="submit"]').click();
+  await act(newer, 'confirm-start').click();
+  await newer.locator('.proposals').waitFor();
+  await older.locator('#notice [data-action="take-over"]').waitFor();
+  await act(older, 'take-over').click();
+  const kept = await older.evaluate(key => JSON.parse(localStorage.getItem(key)).seats.join(), KEY);
+  assert.equal(kept, 'ceo', 'take-over saves this tab’s game');
+  await newer.locator('#notice [data-action="take-newest"]').waitFor();   // the newer tab is told, not silently overwritten
+  await quarter(newer, 'agency', 'staff', 'cpo');
+  assert.equal(await newer.evaluate(key => JSON.parse(localStorage.getItem(key)).seats.join(), KEY), 'ceo', 'the other tab does not undo the take-over');
+  // Exit clears the conflict notice; nothing on the start screen throws.
+  await act(newer, 'leave').click();
+  assert.equal(await newer.locator('#notice').isVisible(), false, 'Exit clears the conflict notice');
+  await ctx.close();
+
+  // Lock-in at 1366×768: after tapping a bar, every reviewer portrait is visible without scrolling.
+  const lock = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(lock);
+  await lock.goto(url);
+  await act(lock, 'all-seats').click();
+  await lock.locator('#start-form button[type="submit"]').click();
+  await lock.locator('[data-option="agency"]').click();
+  await act(lock, 'lock').click();
+  await lock.locator('#dialog [data-action="predict"][data-metric="staff"]').click();
+  const footer = await lock.locator('#dialog .modal-actions').boundingBox();
+  for (const box of await lock.locator('#dialog .owner').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }))) {
+    assert.ok(box.top >= 0 && box.bottom <= footer.y + 1, `reviewer portraits are visible above the footer (${JSON.stringify(box)}, footer at ${footer.y})`);
+  }
+  // Gold buttons show a dark focus ring.
+  await lock.keyboard.press('Escape');
+  await lock.locator('.vote-lock').focus(); await lock.keyboard.press('Shift+Tab'); await lock.keyboard.press('Tab');
+  assert.equal(await lock.evaluate(() => getComputedStyle(document.activeElement).outlineColor), 'rgb(11, 16, 32)', 'gold buttons get a navy focus ring');
+  await lock.close();
 
   await browser.close();
   assert.deepEqual(errors, [], 'no console errors');

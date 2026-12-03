@@ -305,3 +305,25 @@ test('a knock-on never makes a measure look better than its own band', () => {
     assert.ok(['concern', 'critical'].includes(E.band(rule.metric, v)), `${rule.metric} ${v}`);
   }
 });
+
+test('ties: a call and a reviewer are judged the same way, and never contradict', () => {
+  let ties = 0;
+  for (const path of paths) for (const [q, round] of year(...path.map(id => [id])).entries()) {
+    const call = E.prediction(round, 'access');
+    if (call.tied.length > 1) ties++;
+    for (const id of call.tied) {
+      const judged = { ...round, minute: { choice: path[q], prediction: id, owner: E.ownerFor(id).id } };
+      assert.equal(E.prediction(judged, id).verdict, 'hit');
+      assert.equal(E.rightOwner(judged), true, `${path.join('>')} Q${q + 1}: called ${id} and named its owner`);
+    }
+  }
+  assert.ok(ties > 0, 'some quarters do tie');
+});
+
+test('board pack money: due now, outside pressure and later instalments add up to the projection and forecast', () => {
+  for (const path of paths) for (let n = 0; n < quarters.length; n++) {
+    const rounds = year(...path.slice(0, n).map(id => [id])), due = E.moneyDue(rounds), last = E.before(rounds);
+    assert.equal(due.position + due.agreedNow + due.pressure, E.project(last).snapshot.budget, 'before your decision = the projection');
+    if (n) assert.equal(due.position + due.agreedNow + due.agreedLater, E.forecast(last));
+  }
+});

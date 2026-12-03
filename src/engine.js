@@ -104,11 +104,13 @@ Northbrook.engine = (() => {
   function prediction(round, predicted) {
     const changes = care.map(id => ({ id, change: round.closing[id] - round.opening[id] })).sort((a, b) => a.change - b.change);
     const worst = changes[0];
+    // Every measure that fell by the biggest amount counts as the biggest hit.
+    const tied = worst.change < 0 ? changes.filter(item => item.change === worst.change).map(item => item.id) : [];
     const mine = changes.find(item => item.id === predicted);
-    if (!mine) return { verdict: 'none', worst, mine: null };
-    if (worst.change >= 0) return { verdict: 'none', worst, mine };
-    if (mine.change === worst.change) return { verdict: 'hit', worst, mine };
-    return { verdict: mine.change < 0 ? 'close' : 'miss', worst, mine };
+    if (!mine) return { verdict: 'none', worst, tied, mine: null };
+    if (worst.change >= 0) return { verdict: 'none', worst, tied, mine };
+    if (mine.change === worst.change) return { verdict: 'hit', worst, tied, mine };
+    return { verdict: mine.change < 0 ? 'close' : 'miss', worst, tied, mine };
   }
   // The right reviewer is the director who owns the measure that actually took the
   // biggest hit: they are the one who will have to fix it. Calling the bar and
@@ -117,7 +119,7 @@ Northbrook.engine = (() => {
   function rightOwner(round) {
     const call = prediction(round, round.minute.prediction);
     if (call.verdict === 'none') return null;
-    return roles.find(role => role.id === round.minute.owner)?.metric === call.worst.id;
+    return call.tied.includes(roles.find(role => role.id === round.minute.owner)?.metric);
   }
   const ownerFor = metricId => roles.find(role => role.metric === metricId);
 
@@ -266,6 +268,19 @@ Northbrook.engine = (() => {
   // what earlier deals, the next quarter's outside pressure and any knock-on effects
   // that would then fire will do. The game uses it for the striped "pressure already
   // coming" and for the "On this course" rating. It never feeds the scoring model.
+  // Where the next quarter starts from: the last round, or the opening position
+  // before any decision (so callers never hand-build a round).
+  const before = rounds => rounds.at(-1) ?? { index: -1, closing: initial(), upcoming: [] };
+  const pressureAhead = rounds => { const last = before(rounds), ahead = project(last).snapshot; return Object.fromEntries(ids.map(id => [id, ahead[id] - last.closing[id]])); };
+  // The board pack's money lines: due this quarter from earlier deals and outside
+  // pressure, and what earlier deals still owe in later quarters of this year.
+  function moneyDue(rounds) {
+    const last = before(rounds), next = quarters[rounds.length];
+    const agreedNow = last.upcoming.reduce((sum, item) => sum + (item.effects.budget || 0), 0);
+    const agreedLater = last.upcoming.reduce((sum, item) => sum + (item.effects.budget || 0) * Math.max(0, Math.min(item.remaining, quarters.length - rounds.length) - 1), 0);
+    return { position: last.closing.budget, agreedNow, pressure: next?.headwind.budget || 0, agreedLater };
+  }
+
   function project(round) {
     const next = quarters[round.index + 1], snap = { ...round.closing }, steps = [];
     const add = (kind, label, effects) => { for (const [id, c] of Object.entries(effects)) snap[id] = cap(id, (snap[id] ?? 0) + c); steps.push({ kind, label, effects }); };
@@ -395,7 +410,8 @@ Northbrook.engine = (() => {
   }
 
   return { initial, resolve, history, counterfactual, outlook, beats, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
-    scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById, money, signed, moneyAfter, linesAhead, reachable, checkSave, fingerprint };
+    scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById, money, signed, moneyAfter, linesAhead, reachable, checkSave, fingerprint,
+    before, pressureAhead, moneyDue };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Northbrook.engine;

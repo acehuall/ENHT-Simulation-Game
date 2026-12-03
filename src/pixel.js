@@ -350,6 +350,8 @@ Northbrook.pixel = (() => {
     let lastDraw = -1;
     function frame(time) {
       if (!alive) return;
+      // Behind an open dialog nobody sees the map: stop until resume() is called.
+      if (held()) { raf = 0; return; }
       if (still || time - lastDraw >= 66) { draw(still ? 30 : now()); lastDraw = time; }
       if (!still && visible) raf = requestAnimationFrame(frame);
     }
@@ -370,9 +372,11 @@ Northbrook.pixel = (() => {
         if (restart) view.sceneAt = now();
         if (still) draw(30);
       },
+      resume() { if (alive && visible && !still && !raf) raf = requestAnimationFrame(frame); },
       destroy() { alive = false; cancelAnimationFrame(raf); io?.disconnect(); },
     };
   }
+  const held = () => !!document.querySelector('dialog[open]');
 
   // Static close-up of a scene (or a quarter's crisis) for cards and front pages.
   let scratch = null;
@@ -526,5 +530,8 @@ Northbrook.pixel = (() => {
     return maps;
   }
 
-  return { hospital, titleScene, portrait, portraits, thumb, thumbs, mountAll, describe, state, SCENES, DRESSING, ZONES, LABELS, TILE, COLS, ROWS };
+  // Restart any map loop that stopped while a dialog was open.
+  const resume = () => { for (const item of mounted) item.resume?.(); };
+
+  return { hospital, titleScene, portrait, portraits, thumb, thumbs, mountAll, resume, describe, state, SCENES, DRESSING, ZONES, LABELS, TILE, COLS, ROWS };
 })();

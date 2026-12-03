@@ -243,6 +243,94 @@ async function answerAll(page, count) {
   const painted = await calm.locator('.map canvas').evaluate(canvas => canvas.getContext('2d').getImageData(480, 272, 1, 1).data[3]);
   assert.equal(painted, 255);
 
+  // 5. v8 review fixes.
+  // 5a. The money red line is visible before the vote, on the card, in the status panel and in the lock-in.
+  const money = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(money);
+  await money.goto(url);
+  await act(money, 'all-seats').click();
+  await money.locator('#start-form button[type="submit"]').click();
+  // The reviewer is judged against what actually fell: Q1 agency hurts experience most, not access.
+  await quarter(money, 'agency', 'access', 'coo');
+  await act(money, 'step-end').click();
+  assert.match(await money.locator('.stamps .stamp-line').nth(1).innerText(), /WRONG PERSON[\s\S]*Experience took the hit[\s\S]*CN/);
+  await act(money, 'next').click();
+  for (const option of ['virtual', 'briefing']) { await quarter(money, option); await act(money, 'step-end').click(); await act(money, 'next').click(); }
+  await money.locator('[data-option="aid"]').click();
+  assert.equal(await money.locator('.breach-flag').count(), 0, 'no warning when the line holds');
+  assert.match(await money.locator('.money-after-line').innerText(), /after D: −£/);
+  await money.locator('[data-option="wellbeing"]').click();
+  assert.equal(await money.locator('[data-option="wellbeing"] .breach-flag').count(), 1, 'the selected card warns it breaks the money line');
+  assert.match(await money.locator('.money-after-line').innerText(), /BREAKS THE RED LINE/);
+  await act(money, 'lock').click();
+  assert.match(await money.locator('#dialog .money-after.bad').innerText(), /breaks the £5\.0m red line/);
+  assert.ok(await money.locator('#dialog .pop.due').count() > 0, 'the lock-in keeps the due numbers');
+  await money.keyboard.press('Escape');
+  // Without facilitator mode no timer runs.
+  assert.equal(await money.locator('#quarter-timer').innerText(), '0:00');
+
+  // 5b. Keyboard focus is visible on clipped pixel controls.
+  await money.goto(url);
+  for (const [selector, shown = selector] of [['#font-btn'], ['#start-form button[type="submit"]'], ['.header-btn[data-action="guide"]'], ['.mode-switch input[value="group"]', '.mode-switch input[value="group"] + span'], ['.role-card input[value="cfo"]', '.role-card:has(input[value="cfo"])']]) {
+    await money.locator(selector).focus();
+    await money.keyboard.press('Shift+Tab'); await money.keyboard.press('Tab');
+    const ring = await money.locator(shown).evaluate(el => { const s = getComputedStyle(el); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset), clip: s.clipPath }; });
+    assert.ok(ring.style !== 'none' && ring.width >= 3 && (ring.clip === 'none' || ring.offset < 0), `${selector} shows a focus ring inside its frame (${JSON.stringify(ring)})`);
+  }
+
+  // 5c. Saves: an inconsistent or old save is set aside with a note, never a broken screen.
+  const KEY = 'trust-in-balance-v7';
+  for (const [name, bad, note] of [
+    ['inconsistent', { version: 3, rules: 'from-this-build', rev: 1, startedAt: 1, mode: 'group', seats: ['ceo'], phase: 'baseline', minutes: [], answers: { baseline: [], transfer: [] }, quizLocked: true }, /could not be read|earlier version/],
+    ['old rules', { version: 3, startedAt: 1, mode: 'group', seats: ['ceo'], phase: 'decision', minutes: [], answers: { baseline: [], transfer: [] }, quizLocked: false }, /earlier version of the rules/],
+  ]) {
+    await money.evaluate(([key, data]) => localStorage.setItem(key, JSON.stringify(data)), [KEY, bad]);
+    await money.reload();
+    assert.equal(await money.locator('[data-action="resume"]').count(), 0, `${name} save is not offered`);
+    assert.match(await money.locator('.load-note').innerText(), note, `${name} save is explained`);
+  }
+  await money.evaluate(key => localStorage.removeItem(key), KEY);
+
+  // 5d. A failed save shows a notice that stays on screen.
+  await money.reload();
+  await start(money, ['cfo'], { solo: true });
+  await money.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await quarter(money, 'pause', 'access', 'coo');
+  assert.match(await money.locator('#notice').innerText(), /could not save/);
+  await act(money, 'step-end').click(); await act(money, 'next').click();
+  assert.equal(await money.locator('#notice').isVisible(), true, 'the save warning stays after the next screen');
+  await money.close();
+
+  // 5e. Two tabs never silently overwrite each other.
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const tabA = await context.newPage(), tabB = await context.newPage();
+  watch(tabA); watch(tabB);
+  await tabA.goto(url); await tabB.goto(url);
+  await start(tabA, ['ceo'], { solo: true });
+  await quarter(tabA, 'divert', 'experience', 'cno'); await act(tabA, 'step-end').click(); await act(tabA, 'next').click();
+  await tabB.locator('[data-action="resume"]').waitFor();   // B's welcome screen learns about A's game
+  await start(tabB, ['cfo'], { solo: true });
+  assert.equal(await tabB.locator('#dialog [data-action="confirm-start"]').count(), 1, 'tab B asks before replacing the saved game');
+  await act(tabB, 'confirm-start').click();
+  await tabA.locator('#notice [data-action="take-newest"]').waitFor();
+  const before = await tabA.evaluate(key => JSON.parse(localStorage.getItem(key)).seats.join(), KEY);
+  await quarter(tabA, 'partner', 'staff', 'cpo');
+  assert.equal(await tabA.evaluate(key => JSON.parse(localStorage.getItem(key)).seats.join(), KEY), before, 'tab A did not overwrite tab B’s newer game');
+  await act(tabA, 'take-newest').click();
+  await tabA.locator('.proposals').waitFor();
+  assert.equal(await tabA.locator('.board .seat').getAttribute('data-role'), 'cfo', 'tab A opened the newest game');
+  await context.close();
+
+  // 5f. An earlier choice that comes back is flagged on the card before the vote.
+  const echo = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(echo);
+  await echo.goto(url);
+  await start(echo, ['coo'], { solo: true });
+  for (const option of ['divert', 'partner', 'listen']) { await quarter(echo, option); await act(echo, 'step-end').click(); await act(echo, 'next').click(); }
+  assert.match(await echo.locator('[data-option="aid"] .p-line.echo').innerText(), /Q1 choice comes back/);
+  assert.equal(await echo.locator('.p-line.echo').count(), 1, 'only the card that echoes is flagged');
+  await echo.close();
+
   await browser.close();
   assert.deepEqual(errors, [], 'no console errors');
   assert.deepEqual(remote, [], 'no network requests: the game is fully offline');

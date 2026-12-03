@@ -116,7 +116,9 @@ async function playYear(browser, route, n, viewport) {
     if (rows.length >= 2) {
       const vals = rows.map(money);
       const sum = vals.slice(0, -1).reduce((a, b) => a + b, 0);
-      check(Math.abs(sum - vals.at(-1)) <= 110, `${tag} Q${q + 1}: bridge does not add up (${rows.join(' ')})`);
+      // Exact: money prints to as many places as it needs, so the printed bridge adds up as printed.
+      check(Math.round(sum) === Math.round(vals.at(-1)), `${tag} Q${q + 1}: bridge does not add up (${rows.join(' ')})`);
+      check(Math.round(vals.at(-1)) === E.history(route.slice(0, q + 1).map(choice => ({ choice })))[q].closing.budget, `${tag} Q${q + 1}: bridge end is not the engine's closing money`);
     } else check(false, `${tag} Q${q + 1}: no money bridge`);
     if (shots && n === 0) await page.screenshot({ path: path.join(shots, `${desktop ? 'd' : 'p'}-q${q + 1}-end.png`), fullPage: true });
     await page.locator('[data-action="next"]').click();

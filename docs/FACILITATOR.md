@@ -14,13 +14,15 @@ These timings come from simulated sessions. Replace them with your own after a r
 | Q3 In the news (8 min) | CEO: what can we say today that we will still stand behind in three months? | Facing the cameras is popular. Ask what it commits the board to deliver next quarter. |
 | Q4 Winter surge (8 min) | Everyone: which of your own goals would you give up to protect someone else's? | Check all three red lines before they vote. If the memo says a line goes before they decide, ask which card stops it. |
 
-**Each lock-in:** ask the group to agree the biggest hit and the reviewer out loud before tapping. The reviewer should be the role that looks after that measure.
+**Each lock-in:** ask the group to agree the biggest hit and the reviewer out loud before tapping. The reviewer is judged against whatever actually takes the biggest hit, so ask: if we're wrong about the bar, who would we want checking? Hedging is allowed.
 
 **Running late?** In the replay, press **S** (or Skip). Leave "What if we'd chosen…" for the year-end.
 
 **Keys for the driver:** A–D pick a proposal · Enter lock it in · in the lock-in 1–5 pick the bar, Q–Y the reviewer, Enter confirm · → next replay step · ← back · S skip · N or Enter on to the next quarter · F facilitator mode.
 
-**From the end of Q2:** the **On this course** stamp gives the rating the inspectors would give if nothing else changed, counting costs already coming next quarter. Use it as a warning light, not a scoreboard: if it says a red line goes next quarter, ask who has a plan.
+**From the end of Q2:** the **On this course** stamp gives the range of ratings the year can still reach, playing out every remaining choice. Use it as a warning light, not a scoreboard: if it says a red line is broken or goes next quarter, the memo on the next screen names the proposals that would keep it (or says honestly that none can).
+
+**Money before the vote:** when a card is highlighted, the status panel shows where the money would end the quarter, and a card that would break the £5.0m line is flagged. Nothing else about the card's hidden effects is shown.
 
 **Year-end (8 min):** each role names one decision that hurt their goals. Was it worth it for the hospital? What evidence would have changed the vote? Then run the four-question learning check together.
 

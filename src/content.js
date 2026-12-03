@@ -12,15 +12,18 @@ Northbrook.content = (() => {
       { id: 'safety', metric: 'safety', min: 55, severe: 50, plainSevere: 'below 50', title: 'Safety', plain: 'Safety never drops below 55',
         headline: 'INSPECTORS SENT IN AS SAFETY SLIPS AT NORTHBROOK', still: 'SAFETY STILL BELOW THE LINE AT NORTHBROOK',
         story: 'Safety fell below the line the board promised never to cross. Inspectors arrive next week.',
-        consequence: 'The regulator sends inspectors. Public confidence falls 6 next quarter.', penalty: { trust: -6 } },
+        consequence: 'The regulator sends inspectors. Public confidence falls 6 next quarter.', penalty: { trust: -6 },
+        lesson: 'Safety fails fast and recovers slowly: protect staff and space before the line, not after it.' },
       { id: 'access', metric: 'access', min: 35, severe: 30, plainSevere: 'below 30', title: 'Access', plain: 'Access never drops below 35',
         headline: 'PATIENTS LEFT ON TROLLEYS FOR HOURS', still: 'STILL NO WAY THROUGH A&E AT NORTHBROOK',
         story: 'Access fell below the line. Patients waited on trolleys in the corridor through the night.',
-        consequence: 'Patients are left waiting on trolleys. Confidence falls 4 and experience falls 3 next quarter.', penalty: { trust: -4, experience: -3 } },
+        consequence: 'Patients are left waiting on trolleys. Confidence falls 4 and experience falls 3 next quarter.', penalty: { trust: -4, experience: -3 },
+        lesson: 'Once patients wait in corridors, every quarter below the line counts against you: free up capacity before it breaks.' },
       { id: 'budget', metric: 'budget', min: -5000, severe: -6000, plainSevere: 'a deficit beyond £6.0m', title: 'Money', plain: 'The deficit never goes beyond £5.0m',
         headline: 'NORTHBROOK PUT INTO FINANCIAL SPECIAL MEASURES', still: 'NORTHBROOK STILL IN THE RED',
         story: 'The deficit went past £5.0m. NHS England is sending in turnaround advisers.',
-        consequence: 'NHS England puts the trust into financial special measures. Turnaround advisers cost £300k and confidence falls 4.', penalty: { budget: -300, trust: -4 } },
+        consequence: 'NHS England puts the trust into financial special measures. Turnaround advisers cost £300k and confidence falls 4.', penalty: { budget: -300, trust: -4 },
+        lesson: 'Count what is already due before agreeing new spending: earlier deals and outside pressure land on top of every decision.' },
     ],
     knockOns: [
       { metric: 'staff', below: 50, label: 'Tired, short-staffed teams make more mistakes', effects: { safety: -4 } },
@@ -33,6 +36,13 @@ Northbrook.content = (() => {
     // How much money counts as one point when money is compared with a 0–100 measure.
     moneyPerPoint: 200,
     recurringLimit: 400,
+    // Inspection rating from the average of all six directors' goal scores:
+    // at least 35% Requires improvement, 55% Good, 75% Outstanding (and every
+    // never-below line held). A broken red line caps it.
+    ratingBands: [35, 55, 75],
+    // A director is satisfied when their goals score at least this share
+    // (with 3/2/1 weights: the headline goal plus one other).
+    satisfiedAt: 67,
   };
 
   const metrics = [
@@ -140,7 +150,7 @@ Northbrook.content = (() => {
         { id: 'agency', title: 'Book agency nurses', headline: 'AGENCY NURSES RUSHED TO BUG-HIT WARD', helps: ['safety', 'staff'], hurts: ['budget'], tag: 'Staffing', scene: 'agency',
           description: 'Fill the gaps with a short block of agency nurses.',
           gain: 'Wards are safely staffed this week', risk: 'Expensive, and the contract runs into next quarter',
-          effects: { budget: -1400, access: 3, safety: 6, staff: 6 },
+          effects: { budget: -1500, access: 3, safety: 6, staff: 6 },
           commitment: { title: 'Agency handover period', quarters: 1, effects: { budget: -500, safety: 1 } },
           outcome: 'Ward 4 has safe cover through the peak. The handover period will still cost money next quarter.',
           lesson: 'When you book temporary staff, check what the contract still costs next quarter.' },
@@ -235,7 +245,7 @@ Northbrook.content = (() => {
       pressure: 'Bad headlines and an early cold snap',
       headwind: { budget: -300, access: -2, safety: -2, staff: -1, trust: -5 },
       options: [
-        { id: 'statement', title: 'Issue a short statement', headline: 'HOSPITAL BOSSES SAY LITTLE', helps: ['staff', 'budget'], hurts: ['trust'], tag: 'Focus', scene: 'statement',
+        { id: 'statement', title: 'Issue a short statement', headline: 'HOSPITAL BOSSES SAY LITTLE', helps: ['staff'], hurts: ['trust'], tag: 'Focus', scene: 'statement',
           description: 'Confirm the facts, promise a full update next month, and keep teams on the wards.',
           gain: 'Cheap, and protects staff time', risk: 'Looks like the board is hiding',
           effects: { budget: -250, staff: 4, experience: -1, trust: -3 },
@@ -249,18 +259,18 @@ Northbrook.content = (() => {
           commitment: { title: 'Follow-up to the public', quarters: 1, effects: { staff: -2, trust: 2 } },
           outcome: 'A straight answer wins back some trust. Now the board has to show progress in public.',
           lesson: 'A public promise needs an owner and a date, or it turns into the next story.' },
-        { id: 'listen', title: 'Listen to patients first', headline: 'PATIENTS GET A SEAT AT THE TABLE', helps: ['experience'], hurts: ['trust'], tag: 'Patient voice', scene: 'listen',
+        { id: 'listen', title: 'Listen to patients first', headline: 'PATIENTS GET A SEAT AT THE TABLE', helps: ['experience'], hurts: ['access'], tag: 'Patient voice', scene: 'listen',
           description: 'An independent panel of patients and staff, then publish what you heard.',
-          gain: 'Finds what is really going wrong', risk: 'Slower than the news cycle',
+          gain: 'Finds what is really going wrong', risk: 'Slower than the news cycle, and clinic time goes to the panel',
           effects: { budget: -200, access: -1, staff: 4, experience: 9, trust: 2 },
           outcome: 'The panel finds booking and communication failures nobody had measured. The news coverage stays mixed for now.',
           lesson: 'Stories show you where to look. Then count how often it happens before you decide.' },
         { id: 'plan', title: 'Publish a recovery plan', headline: 'HOSPITAL PUBLISHES RECOVERY PLAN', helps: ['access', 'safety'], hurts: ['budget', 'staff'], tag: 'Delivery', scene: 'plan',
           description: 'A costed plan with a weekly scorecard and named owners.',
           gain: 'Links promises to real work on the wards', risk: 'Costs money and staff time to deliver',
-          effects: { budget: -500, staff: -2, experience: 2, trust: 6 },
-          commitment: { title: 'Recovery plan delivery', quarters: 1, effects: { budget: -300, access: 4, safety: 3 } },
-          outcome: 'Teams have clear targets and a weekly check. The work starts paying off next quarter.',
+          effects: { budget: -500, access: 6, staff: -4, experience: 2, trust: 6 },
+          commitment: { title: 'Recovery plan delivery', quarters: 1, effects: { budget: -300, safety: 3 } },
+          outcome: 'Teams have clear targets and a weekly check. Quick fixes clear the corridors now; the safety work lands next quarter.',
           lesson: 'Pair every promise with money, a measure and a review date.' },
       ],
     },

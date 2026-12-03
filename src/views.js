@@ -430,7 +430,7 @@ Northbrook.views = (() => {
       <div class="tap-step"><b class="step-n">2</b><div><b>Who checks on it next quarter?</b><span>Pick the director who will have to fix whatever takes the hit. It needn’t match your call: you can hedge.</span></div></div>
       <div class="owner-row">${roles.map(role => `<button type="button" class="owner${draft.owner === role.id ? ' on' : ''}${seats.includes(role.id) ? ' seated' : ''}" data-action="owner" data-role="${role.id}" aria-pressed="${draft.owner === role.id}"><canvas data-portrait="${role.id}" width="24" height="24" aria-hidden="true"></canvas><span>${esc(role.short)}</span></button>`).join('')}</div>
       <p class="px-foot key-hint">Keys: <b>${keys.bar}</b> pick a bar · <b>${keys.ownerSpaced}</b> pick the reviewer, left to right · <b>Enter</b> lock in · <b>Esc</b> back</p>
-      <div class="modal-actions">${button('close', 'Back', 'ghost')}<button type="button" class="btn gold big" data-action="commit"${draft.prediction && draft.owner ? '' : ' disabled'}>LOCK IN AND WATCH ${icon('arrow')}</button></div>`;
+      <div class="modal-actions">${button('close', 'Back', 'ghost')}${E.moneyAfter(rounds, selected).breaks ? `<span class="commit-warn">${icon('flag')} Breaks the money red line</span>` : ''}<button type="button" class="btn gold big" data-action="commit"${draft.prediction && draft.owner ? '' : ' disabled'}>LOCK IN AND WATCH ${icon('arrow')}</button></div>`;
   }
 
   // ---------- report ----------

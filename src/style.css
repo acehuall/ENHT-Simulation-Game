@@ -645,3 +645,5 @@ dialog .money-after { margin: 4px 0 10px; }
 #dialog { scroll-padding-block: 24px 96px; }
 .table-scene.reacting .tabletop span { visibility: hidden; }
 .facil .timer { white-space: nowrap; }
+.commit-warn { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: #ff8080; font-weight: 700; font-size: .9rem; }
+.commit-warn + .btn { margin-left: 0; }

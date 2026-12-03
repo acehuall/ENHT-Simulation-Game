@@ -199,6 +199,8 @@ test('saves: only valid, self-consistent saves made with these rules are accepte
   };
   for (const [name, data] of Object.entries(bad)) assert.equal(E.checkSave(data).ok, false, name);
   assert.equal(E.checkSave({ ...good, rules: 'x' }).why, 'rules');
+  assert.ok(E.checkSave({ ...good, wid: 'abc' }).ok);
+  assert.equal(E.checkSave({ ...good, wid: 7 }).ok, false, 'write id must be text');
   assert.ok(E.checkSave({ ...good, phase: 'debrief', minutes: full }).ok);
   assert.ok(E.checkSave({ ...good, phase: 'transfer', minutes: full, answers: { baseline: [], transfer: [0, 1] }, quizLocked: true }).ok);
 });

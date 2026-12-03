@@ -264,6 +264,7 @@ async function answerAll(page, count) {
   assert.match(await money.locator('.money-after-line').innerText(), /BREAKS THE RED LINE/);
   await act(money, 'lock').click();
   assert.match(await money.locator('#dialog .money-after.bad').innerText(), /breaks the £5\.0m red line/);
+  assert.equal(await money.locator('#dialog .modal-actions .commit-warn').count(), 1, 'the breach is repeated beside the confirm button');
   assert.ok(await money.locator('#dialog .pop.due').count() > 0, 'the lock-in keeps the due numbers');
   await money.keyboard.press('Escape');
   // Without facilitator mode no timer runs.
@@ -392,6 +393,23 @@ async function answerAll(page, count) {
   await act(newer, 'leave').click();
   assert.equal(await newer.locator('#notice').isVisible(), false, 'Exit clears the conflict notice');
   await ctx.close();
+
+  // Same game in two tabs, one save ahead: "Keep this tab's game" still warns the other tab.
+  const same = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const tab1 = await same.newPage(), tab2 = await same.newPage();
+  watch(tab1); watch(tab2);
+  await tab1.goto(url);
+  await start(tab1, ['ceo'], { solo: true });
+  await quarter(tab1, 'agency', 'staff', 'cpo'); await act(tab1, 'step-end').click(); await act(tab1, 'next').click();
+  await tab2.goto(url); await act(tab2, 'resume').click(); await tab2.locator('.proposals').waitFor();
+  await quarter(tab2, 'beds', 'staff', 'cpo');                       // tab 2 is now one save ahead
+  await tab1.locator('#notice [data-action="take-over"]').waitFor();
+  await act(tab1, 'take-over').click();                              // tab 1 keeps its game
+  assert.equal(await tab1.evaluate(key => JSON.parse(localStorage.getItem(key)).minutes.length, KEY), 1, 'take-over stores tab 1’s game');
+  await tab2.locator('#notice [data-action="take-newest"]').waitFor();   // tab 2 is told
+  await act(tab2, 'step-end').click(); await act(tab2, 'next').click();
+  assert.equal(await tab2.evaluate(key => JSON.parse(localStorage.getItem(key)).minutes.length, KEY), 1, 'tab 2 does not undo the take-over');
+  await same.close();
 
   // Lock-in at 1366×768: after tapping a bar, every reviewer portrait is visible without scrolling.
   const lock = await browser.newPage({ viewport: { width: 1366, height: 768 } });

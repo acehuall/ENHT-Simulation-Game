@@ -52,7 +52,9 @@
   // storage, older or newer, means another tab has moved on: this tab stops saving
   // until the players choose which game to keep.
   let seen = null;
-  const stamp = data => data ? `${data.startedAt}:${data.rev ?? 0}` : '';
+  // Every write carries its own id, so two tabs can never write the same stamp.
+  const stamp = data => data ? `${data.startedAt}:${data.rev ?? 0}:${data.wid ?? ''}` : '';
+  const writeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   function conflict() {
     if (!storageOK) return false;
     const stored = readStored();
@@ -73,12 +75,14 @@
   function save(force = false) {
     if (!storageOK) { saved = structuredClone(state); return; }
     if (!force && (notice.dataset.kind === 'conflict' || conflict())) { showNotice('conflict'); return; }
-    state.rev = (state.rev ?? 0) + 1;
+    const stored = readStored();
+    state.rev = Math.max(state.rev ?? 0, stored?.startedAt === state.startedAt ? stored.rev ?? 0 : 0) + 1;
     state.rules = E.fingerprint;
+    state.wid = writeId();
     saved = structuredClone(state);
-    try { localStorage.setItem(KEY, JSON.stringify(saved)); seen = { startedAt: saved.startedAt, rev: saved.rev }; } catch { storageOK = false; showNotice('failed'); }
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); seen = { startedAt: saved.startedAt, rev: saved.rev, wid: saved.wid }; } catch { storageOK = false; showNotice('failed'); }
   }
-  function adopt(data) { state = structuredClone(data); seen = storageOK ? { startedAt: data.startedAt, rev: data.rev ?? 0 } : seen; }
+  function adopt(data) { state = structuredClone(data); seen = storageOK ? { startedAt: data.startedAt, rev: data.rev ?? 0, wid: data.wid } : seen; }
   // Redraw the start screen for a save made elsewhere, keeping what has been filled in.
   function refreshWelcome() {
     const form = game.querySelector('#start-form');

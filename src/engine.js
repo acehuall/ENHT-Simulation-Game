@@ -358,7 +358,7 @@ Northbrook.engine = (() => {
     if (data.mode === 'solo' && data.seats.length !== 1) return { ok: false, why: 'invalid' };
     if (!Array.isArray(data.minutes) || data.minutes.length > quarters.length) return { ok: false, why: 'invalid' };
     if (!data.minutes.every((minute, i) => optionFor(i, minute?.choice) && care.includes(minute.prediction) && roles.some(role => role.id === minute.owner))) return { ok: false, why: 'invalid' };
-    if (!phases.includes(data.phase) || typeof data.quizLocked !== 'boolean' || !Number.isInteger(data.rev ?? 0)) return { ok: false, why: 'invalid' };
+    if (!phases.includes(data.phase) || typeof data.quizLocked !== 'boolean' || !Number.isInteger(data.rev ?? 0) || !['undefined', 'string'].includes(typeof data.wid)) return { ok: false, why: 'invalid' };
     for (const kind of ['baseline', 'transfer']) {
       const answers = data.answers?.[kind];
       if (!Array.isArray(answers) || answers.length > questions[kind].length || !answers.every((a, i) => Number.isInteger(a) && a >= 0 && a < questions[kind][i].answers.length)) return { ok: false, why: 'invalid' };

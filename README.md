@@ -85,6 +85,8 @@ npm ci
 npm test
 npx playwright install chromium   # once
 npm run test:browser              # or PW_EXECUTABLE=/path/to/chrome npm run test:browser
+npm run test:e2e                  # real-click years at projector, laptop and phone sizes
+npm run test:e2e:all              # every one of the 256 possible years, through the interface (slow)
 ```
 
 Progress saves in the browser's local storage on the device. The game makes no network requests. All people, places and figures are fictional.

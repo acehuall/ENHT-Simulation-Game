@@ -22,7 +22,10 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const shots = process.env.QA_SHOTS;
 const ids = quarters.map(q => q.options.map(o => o.id));
 // 16 routes: route r takes option (r + k*q) mod 4 in quarter q, with k = floor(r/4), so each option appears 4 times.
-const routes = Array.from({ length: 16 }, (_, r) => ids.map((opts, q) => opts[(r + Math.floor(r / 4) * q) % 4]));
+// Default: 16 years that between them play every option. ALL_ROUTES=1 plays all 256 years.
+const routes = process.env.ALL_ROUTES
+  ? ids.reduce((prefixes, opts) => prefixes.flatMap(prefix => opts.map(id => [...prefix, id])), [[]])
+  : Array.from({ length: 16 }, (_, r) => ids.map((opts, q) => opts[(r + Math.floor(r / 4) * q) % 4]));
 const predicts = ['access', 'safety', 'staff', 'experience', 'trust'];
 const owners = { access: 'coo', safety: 'md', staff: 'cpo', experience: 'cno', trust: 'ceo' };
 const failures = [];
@@ -150,5 +153,5 @@ async function playYear(browser, route, n, viewport) {
   assert.equal(seen.size, 16, 'every option played');
   if (!only && !process.env.PHONE_ONLY) assert.ok(echoes > 0, 'at least one route plays an echo step');
   if (failures.length) { console.error(`${failures.length} problem(s):\n- ` + [...new Set(failures)].join('\n- ')); process.exit(1); }
-  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : ': 16 projector years + 4 laptop years + 4 phone years, every option played'} + 3 at 1366×768 + 2 at 720p`);
+  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : `: ${routes.length} projector years + 4 laptop years + 4 phone years, every option played`} + 3 at 1366×768 + 2 at 720p`);
 })().catch(error => { console.error(error); process.exit(1); });

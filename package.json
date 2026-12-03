@@ -7,7 +7,8 @@
     "test": "node --test tests/engine.test.cjs",
     "test:browser": "node tests/browser.cjs",
     "balance": "node tools/balance.cjs",
-    "test:e2e": "node tests/e2e-routes.cjs"
+    "test:e2e": "node tests/e2e-routes.cjs",
+    "test:e2e:all": "ALL_ROUTES=1 node tests/e2e-routes.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

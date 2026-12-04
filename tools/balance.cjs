@@ -8,11 +8,24 @@ require('../src/content.js');
 const engine = require('../src/engine.js');
 const { quarters, metrics, roles, rules } = Northbrook.content;
 
-function analyse() {
+// calls: 'none' plays decisions only; 'perfect' also calls every quarter's
+// biggest hit, so the +2 confidence credit lands whenever it can.
+function play(path, calls) {
+  if (calls !== 'perfect') return engine.history(path.map(choice => ({ choice })));
+  const minutes = [];
+  path.forEach((choice, i) => {
+    minutes.push({ choice, prediction: 'access', owner: 'coo' });
+    const worst = engine.prediction(engine.history(minutes)[i], 'access').worst;
+    if (worst.change < 0) minutes[i].prediction = worst.id;
+  });
+  return engine.history(minutes);
+}
+
+function analyse({ calls = 'none' } = {}) {
   const paths = quarters.reduce((prefixes, quarter) => prefixes.flatMap(prefix =>
     quarter.options.map(option => [...prefix, option.id])), [[]]);
   const years = paths.map(path => {
-    const rounds = engine.history(path.map(choice => ({ choice })));
+    const rounds = play(path, calls);
     const cards = roles.map(role => engine.scoreRole(role.id, rounds, true));
     const lines = engine.redLines(rounds);
     const verdict = engine.verdict(rounds, roles.map(role => role.id));
@@ -91,12 +104,14 @@ function analyse() {
     'every option is best for at least one role': options.every(rows => rows.every(row => row.bestFor.length > 0)),
     'every option within 12% of its quarter mean': options.every(rows => rows.every(row => Math.abs(row.gap) <= 0.12)),
     'no simple strategy beats 60% of years': strategies.every(item => item.beats < 0.6),
+    'spending the most every quarter does not buy a good year (beats under 40%)': strategies.find(item => item.name === 'always most expensive').beats < 0.4,
     'red lines breached in 20–40% of years': breachYears.length / years.length >= 0.2 && breachYears.length / years.length <= 0.4,
     'breaches come from at least 4 causes': causes.size >= 4,
     'at least 3 role pairs conflict': conflicts.length >= 3,
     'no year satisfies all six roles': years.every(year => year.satisfied < roles.length),
     'every objective can be met and missed': roleStats.every(stat => stat.passes.every(n => n > 0 && n < years.length)),
     'following the YES! bubbles does not win (full board under 60%, at most 1 in 8 seatings over 60%)': fullBoard.beats < 0.6 && follow.filter(item => item.beats > 0.6).length <= 8,
+    'every rating happens, and Outstanding is rare (1–10% of years)': [0, 1, 2, 3].every(level => years.some(year => year.level === level)) && years.filter(year => year.level === 3).length / years.length >= 0.01 && years.filter(year => year.level === 3).length / years.length <= 0.1,
   };
   const levels = {};
   years.forEach(year => { levels[year.level] = (levels[year.level] || 0) + 1; });
@@ -104,8 +119,15 @@ function analyse() {
 }
 
 if (require.main === module) {
-  const report = analyse();
-  if (process.argv.includes('--json')) { console.log(JSON.stringify(report, null, 2)); return; }
+  const both = { none: analyse({ calls: 'none' }), perfect: analyse({ calls: 'perfect' }) };
+  if (process.argv.includes('--json')) { console.log(JSON.stringify(both, null, 2)); return; }
+  for (const [calls, report] of Object.entries(both)) print(report, calls);
+  const failed = Object.values(both).some(report => Object.values(report.checks).some(ok => !ok));
+  process.exitCode = failed ? 1 : 0;
+}
+
+function print(report, calls) {
+  console.log(`\n===== ${calls === 'perfect' ? 'Every biggest hit called (the +2 confidence credit always lands)' : 'Decisions only, no calls'} =====`);
   const money = n => `£${(n / 1000).toFixed(1)}m`;
   console.log(`\n${report.years} possible years\n\nYear-end spread (25th / median / 75th):`);
   for (const row of report.spread) console.log(`  ${row.id.padEnd(11)} ${[row.p25, row.p50, row.p75].map(n => (row.id === 'budget' ? money(n) : String(n)).padStart(7)).join(' ')}`);

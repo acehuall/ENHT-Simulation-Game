@@ -22,7 +22,10 @@ const url = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const shots = process.env.QA_SHOTS;
 const ids = quarters.map(q => q.options.map(o => o.id));
 // 16 routes: route r takes option (r + k*q) mod 4 in quarter q, with k = floor(r/4), so each option appears 4 times.
-const routes = Array.from({ length: 16 }, (_, r) => ids.map((opts, q) => opts[(r + Math.floor(r / 4) * q) % 4]));
+// Default: 16 years that between them play every option. ALL_ROUTES=1 plays all 256 years.
+const routes = process.env.ALL_ROUTES
+  ? ids.reduce((prefixes, opts) => prefixes.flatMap(prefix => opts.map(id => [...prefix, id])), [[]])
+  : Array.from({ length: 16 }, (_, r) => ids.map((opts, q) => opts[(r + Math.floor(r / 4) * q) % 4]));
 const predicts = ['access', 'safety', 'staff', 'experience', 'trust'];
 const owners = { access: 'coo', safety: 'md', staff: 'cpo', experience: 'cno', trust: 'ceo' };
 const failures = [];
@@ -116,7 +119,9 @@ async function playYear(browser, route, n, viewport) {
     if (rows.length >= 2) {
       const vals = rows.map(money);
       const sum = vals.slice(0, -1).reduce((a, b) => a + b, 0);
-      check(Math.abs(sum - vals.at(-1)) <= 110, `${tag} Q${q + 1}: bridge does not add up (${rows.join(' ')})`);
+      // Exact: money prints to as many places as it needs, so the printed bridge adds up as printed.
+      check(Math.round(sum) === Math.round(vals.at(-1)), `${tag} Q${q + 1}: bridge does not add up (${rows.join(' ')})`);
+      check(Math.round(vals.at(-1)) === E.history(route.slice(0, q + 1).map(choice => ({ choice })))[q].closing.budget, `${tag} Q${q + 1}: bridge end is not the engine's closing money`);
     } else check(false, `${tag} Q${q + 1}: no money bridge`);
     if (shots && n === 0) await page.screenshot({ path: path.join(shots, `${desktop ? 'd' : 'p'}-q${q + 1}-end.png`), fullPage: true });
     await page.locator('[data-action="next"]').click();
@@ -148,5 +153,5 @@ async function playYear(browser, route, n, viewport) {
   assert.equal(seen.size, 16, 'every option played');
   if (!only && !process.env.PHONE_ONLY) assert.ok(echoes > 0, 'at least one route plays an echo step');
   if (failures.length) { console.error(`${failures.length} problem(s):\n- ` + [...new Set(failures)].join('\n- ')); process.exit(1); }
-  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : ': 16 projector years + 4 laptop years + 4 phone years, every option played'} + 3 at 1366×768 + 2 at 720p`);
+  console.log(`e2e route sweep passed${process.env.ROUTES || process.env.PHONE_ONLY ? ' (subset)' : `: ${routes.length} projector years + 4 laptop years + 4 phone years, every option played`} + 3 at 1366×768 + 2 at 720p`);
 })().catch(error => { console.error(error); process.exit(1); });

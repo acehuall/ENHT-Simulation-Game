@@ -104,14 +104,23 @@ Northbrook.engine = (() => {
   function prediction(round, predicted) {
     const changes = care.map(id => ({ id, change: round.closing[id] - round.opening[id] })).sort((a, b) => a.change - b.change);
     const worst = changes[0];
+    // Every measure that fell by the biggest amount counts as the biggest hit.
+    const tied = worst.change < 0 ? changes.filter(item => item.change === worst.change).map(item => item.id) : [];
     const mine = changes.find(item => item.id === predicted);
-    if (!mine) return { verdict: 'none', worst, mine: null };
-    if (worst.change >= 0) return { verdict: 'none', worst, mine };
-    if (mine.change === worst.change) return { verdict: 'hit', worst, mine };
-    return { verdict: mine.change < 0 ? 'close' : 'miss', worst, mine };
+    if (!mine) return { verdict: 'none', worst, tied, mine: null };
+    if (worst.change >= 0) return { verdict: 'none', worst, tied, mine };
+    if (mine.change === worst.change) return { verdict: 'hit', worst, tied, mine };
+    return { verdict: mine.change < 0 ? 'close' : 'miss', worst, tied, mine };
   }
-  // The right reviewer is the director who owns the measure you expect to suffer.
-  const rightOwner = minute => roles.find(role => role.id === minute.owner)?.metric === minute.prediction;
+  // The right reviewer is the director who owns the measure that actually took the
+  // biggest hit: they are the one who will have to fix it. Calling the bar and
+  // picking the reviewer are separate judgements, so a board can hedge.
+  // With no care measure falling there is nothing to review: null.
+  function rightOwner(round) {
+    const call = prediction(round, round.minute.prediction);
+    if (call.verdict === 'none') return null;
+    return call.tied.includes(roles.find(role => role.id === round.minute.owner)?.metric);
+  }
   const ownerFor = metricId => roles.find(role => role.metric === metricId);
 
   // Money already committed for future quarters, added to today's position.
@@ -142,7 +151,16 @@ Northbrook.engine = (() => {
     return closes.at(-1);
   }
 
-  const money = amount => `£${(Math.abs(amount) / 1000).toFixed(1)}m`;
+  // One money format for the whole game: £k below £1m, then £m to as many
+  // decimal places as the amount needs (every amount is a multiple of £50k), so
+  // £3.55m never prints as £3.5m or £3.6m and a sum always adds up as printed.
+  function money(amount) {
+    const size = Math.abs(amount);
+    if (!size) return '£0';
+    if (size < 1000) return `£${size}k`;
+    return `£${(size / 1000).toFixed(size % 100 ? 2 : 1)}m`;
+  }
+  const signed = amount => amount === 0 ? '£0' : `${amount < 0 ? '−' : '+'}${money(amount)}`;
   function describe(objective, role) {
     const metric = metricById(objective.metric);
     let text;
@@ -182,7 +200,7 @@ Northbrook.engine = (() => {
     });
     const total = results.reduce((sum, item) => sum + item.weight, 0);
     const score = Math.round(100 * results.filter(item => item.met).reduce((sum, item) => sum + item.weight, 0) / total);
-    return { role, results, score, satisfied: score >= 67 };
+    return { role, results, score, satisfied: score >= rules.satisfiedAt };
   }
 
   // Inspection-style rating of the whole hospital: all six roles count, even
@@ -198,13 +216,16 @@ Northbrook.engine = (() => {
     const cards = seats.map(id => scoreRole(id, rounds, true));
     const whole = roles.map(role => scoreRole(role.id, rounds, true));
     const average = Math.round(whole.reduce((sum, card) => sum + card.score, 0) / whole.length);
-    const uncapped = average >= 75 ? 3 : average >= 55 ? 2 : average >= 35 ? 1 : 0;
+    const uncapped = average >= rules.ratingBands[2] ? 3 : average >= rules.ratingBands[1] ? 2 : average >= rules.ratingBands[0] ? 1 : 0;
     let level = uncapped, reason = '';
+    // Outstanding also needs every director's never-below line held all year.
+    const floorsBroken = whole.flatMap(card => card.results.filter(item => item.type === 'floor' && !item.met).map(item => ({ role: card.role, item })));
+    if (level === 3 && floorsBroken.length) { level = 2; reason = `the ${floorsBroken[0].role.short}’s line “${floorsBroken[0].item.label.replace(/ \(.*\)$/, '')}” broke`; }
     if (breached.length === 1) { level = Math.min(level, 1); reason = `the ${breached[0].title.toLowerCase()} red line broke in Q${breached[0].breachedIn}`; }
     if (breached.length >= 2) { level = 0; reason = `the ${breached.map(line => line.title.toLowerCase()).join(' and ')} red lines both broke`; }
     else if (repeated.length) { level = 0; reason = `${repeated[0].title.toLowerCase()} stayed below its red line for ${repeated[0].quartersBelow} quarters`; }
     else if (severe.length) { level = 0; reason = `${severe[0].title.toLowerCase()} fell far past its red line (${severe[0].plainSevere})`; }
-    return { rating: ratings[level], level, uncapped, uncappedRating: ratings[uncapped], reason, average, satisfied: whole.filter(card => card.satisfied).length, breached, repeated: repeated.length > 0, cards, headline: headline(rounds, breached, level) };
+    return { rating: ratings[level], level, uncapped, uncappedRating: ratings[uncapped], reason, floorsBroken: floorsBroken.length, average, satisfied: whole.filter(card => card.satisfied).length, breached, repeated: repeated.length > 0, cards, headline: headline(rounds, breached, level) };
   }
 
   const phrases = {
@@ -247,6 +268,19 @@ Northbrook.engine = (() => {
   // what earlier deals, the next quarter's outside pressure and any knock-on effects
   // that would then fire will do. The game uses it for the striped "pressure already
   // coming" and for the "On this course" rating. It never feeds the scoring model.
+  // Where the next quarter starts from: the last round, or the opening position
+  // before any decision (so callers never hand-build a round).
+  const before = rounds => rounds.at(-1) ?? { index: -1, closing: initial(), upcoming: [] };
+  const pressureAhead = rounds => { const last = before(rounds), ahead = project(last).snapshot; return Object.fromEntries(ids.map(id => [id, ahead[id] - last.closing[id]])); };
+  // The board pack's money lines: due this quarter from earlier deals and outside
+  // pressure, and what earlier deals still owe in later quarters of this year.
+  function moneyDue(rounds) {
+    const last = before(rounds), next = quarters[rounds.length];
+    const agreedNow = last.upcoming.reduce((sum, item) => sum + (item.effects.budget || 0), 0);
+    const agreedLater = last.upcoming.reduce((sum, item) => sum + (item.effects.budget || 0) * Math.max(0, Math.min(item.remaining, quarters.length - rounds.length) - 1), 0);
+    return { position: last.closing.budget, agreedNow, pressure: next?.headwind.budget || 0, agreedLater };
+  }
+
   function project(round) {
     const next = quarters[round.index + 1], snap = { ...round.closing }, steps = [];
     const add = (kind, label, effects) => { for (const [id, c] of Object.entries(effects)) snap[id] = cap(id, (snap[id] ?? 0) + c); steps.push({ kind, label, effects }); };
@@ -254,6 +288,91 @@ Northbrook.engine = (() => {
     if (next) add('headwind', next.pressure, next.headwind);
     for (const rule of rules.knockOns) if (snap[rule.metric] < rule.below) add('system', rule.label, rule.effects);
     return { snapshot: snap, steps };
+  }
+
+  // Money is fully public (every £ is printed on the cards, and the board pack lists
+  // what is already due), so the board can see where a proposal leaves the money
+  // before it votes. Nothing else about the hidden effects is revealed.
+  function moneyAfter(rounds, choiceId) {
+    const index = rounds.length, last = rounds.at(-1);
+    const round = resolve(index, last?.closing ?? initial(), last?.upcoming ?? [], choiceId, null, rounds.map(item => item.minute.choice));
+    const line = rules.redLines.find(item => item.metric === 'budget');
+    const before = last?.closing.budget ?? initial().budget;
+    return { before, after: round.closing.budget, change: round.closing.budget - before, decision: round.entries[0].effects.budget || 0, breaks: round.closing.budget < line.min, line };
+  }
+
+  // For the next quarter: each red line that is broken now, or that what is already
+  // coming will break, and which proposals would keep it (or lift it back) once the
+  // quarter has played out in full, echoes and knock-ons included.
+  function linesAhead(rounds) {
+    const last = rounds.at(-1), next = quarters[rounds.length];
+    if (!last || !next) return [];
+    const ahead = project(last).snapshot, earlier = rounds.map(round => round.minute.choice);
+    const outcomes = next.options.map(option => ({ option, closing: resolve(rounds.length, last.closing, last.upcoming, option.id, null, earlier).closing }));
+    return rules.redLines.map(line => {
+      const now = last.closing[line.metric], broken = now < line.min, breaking = !broken && ahead[line.metric] < line.min;
+      return { line, now, ahead: ahead[line.metric], broken, breaking, keepers: outcomes.filter(item => item.closing[line.metric] >= line.min).map(item => item.option) };
+    }).filter(item => item.broken || item.breaking);
+  }
+
+  // The ratings still reachable from here: every remaining combination of
+  // decisions, each played with no calls and with every biggest hit called (the
+  // +2 credit is the only thing a call changes). "On this course" shows this range.
+  function reachable(rounds, seats) {
+    const done = rounds.map(round => round.minute);
+    let paths = [[]];
+    for (let q = rounds.length; q < quarters.length; q++) paths = paths.flatMap(path => quarters[q].options.map(option => [...path, option.id]));
+    const results = [];
+    for (const path of paths) for (const calls of [false, true]) {
+      const minutes = [...done];
+      path.forEach(choice => {
+        minutes.push({ choice, prediction: 'access', owner: 'coo' });
+        if (calls) {
+          const i = minutes.length - 1, worst = prediction(history(minutes)[i], 'access').worst;
+          if (worst.change < 0) minutes[i] = { ...minutes[i], prediction: worst.id };
+        }
+      });
+      results.push({ path, verdict: verdict(history(minutes), seats) });
+    }
+    const levels = results.map(item => item.verdict.level);
+    const best = results.find(item => item.verdict.level === Math.max(...levels));
+    const worst = results.find(item => item.verdict.level === Math.min(...levels));
+    return { best: best.verdict, worst: worst.verdict, bestPath: best.path, worstPath: worst.path, settled: best.verdict.level === worst.verdict.level };
+  }
+
+  // Saves hold only the decisions. A save is accepted only if every field is valid
+  // and the fields agree with each other, and only if it was made with these rules
+  // (the fingerprint), so a retuned game never silently replays an old year.
+  const fingerprint = (() => {
+    const text = JSON.stringify({ rules, start: metrics.map(m => m.start), options: quarters.map(q => [q.headwind, q.options.map(o => [o.id, o.effects, o.commitment ?? null, o.recurring ?? 0, o.echoes ?? null])]), roles: roles.map(r => r.objectives) });
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
+    return hash.toString(36);
+  })();
+  const phases = ['baseline', 'warmup-done', 'decision', 'report', 'debrief', 'transfer'];
+  function checkSave(data) {
+    if (!data || typeof data !== 'object' || data.version !== 3) return { ok: false, why: 'missing' };
+    if (data.rules !== fingerprint) return { ok: false, why: 'rules' };
+    if (!['group', 'solo'].includes(data.mode)) return { ok: false, why: 'invalid' };
+    if (!Array.isArray(data.seats) || !data.seats.length || new Set(data.seats).size !== data.seats.length || !data.seats.every(id => roles.some(role => role.id === id))) return { ok: false, why: 'invalid' };
+    if (data.mode === 'solo' && data.seats.length !== 1) return { ok: false, why: 'invalid' };
+    if (!Array.isArray(data.minutes) || data.minutes.length > quarters.length) return { ok: false, why: 'invalid' };
+    if (!data.minutes.every((minute, i) => optionFor(i, minute?.choice) && care.includes(minute.prediction) && roles.some(role => role.id === minute.owner))) return { ok: false, why: 'invalid' };
+    if (!phases.includes(data.phase) || typeof data.quizLocked !== 'boolean' || !Number.isInteger(data.rev ?? 0) || !['undefined', 'string'].includes(typeof data.wid)) return { ok: false, why: 'invalid' };
+    for (const kind of ['baseline', 'transfer']) {
+      const answers = data.answers?.[kind];
+      if (!Array.isArray(answers) || answers.length > questions[kind].length || !answers.every((a, i) => Number.isInteger(a) && a >= 0 && a < questions[kind][i].answers.length)) return { ok: false, why: 'invalid' };
+    }
+    const n = data.minutes.length, quiz = ['baseline', 'transfer'].includes(data.phase) ? data.answers[data.phase] : null;
+    const consistent = {
+      baseline: () => n === 0 && (data.quizLocked ? quiz.length > 0 : quiz.length < questions.baseline.length),
+      'warmup-done': () => n === 0 && data.answers.baseline.length === questions.baseline.length && !data.quizLocked,
+      decision: () => n < quarters.length && !data.quizLocked,
+      report: () => n > 0 && !data.quizLocked,
+      debrief: () => n === quarters.length && !data.quizLocked,
+      transfer: () => n === quarters.length && (data.quizLocked ? quiz.length > 0 : quiz.length < questions.transfer.length),
+    }[data.phase]();
+    return consistent ? { ok: true } : { ok: false, why: 'invalid' };
   }
 
   function band(metricId, amount) {
@@ -291,7 +410,8 @@ Northbrook.engine = (() => {
   }
 
   return { initial, resolve, history, counterfactual, outlook, beats, prediction, rightOwner, ownerFor, forecast, project, recurring, redLines, objectiveValue,
-    scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById };
+    scoreRole, describe, verdict, stances, cost, band, opening, order, assess, optionFor, metricById, money, signed, moneyAfter, linesAhead, reachable, checkSave, fingerprint,
+    before, pressureAhead, moneyDue };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Northbrook.engine;

@@ -537,8 +537,8 @@ body.plain-font .bridge li { grid-template-columns: minmax(118px, 34%) minmax(0,
 @media (max-width: 1500px) and (min-width: 1181px) and (max-height: 960px) {
   .proposals { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .proposal { flex-direction: column; } .thumb { width: auto; border-right: 0; border-bottom: var(--px) solid var(--frame); }
-  .proposal .thumb canvas { max-height: 64px; object-fit: cover; } .p-cost .coins { display: none; } .p-body { padding: 8px 10px; gap: 4px; }
-  .p-title { font-size: .9rem; } .p-line { font-size: .8rem; } .p-cost { font-size: .78rem; }
+  .proposal .thumb canvas { max-height: 64px; object-fit: cover; } .p-cost .coins .px-icon { width: 12px; height: 12px; } .p-body { padding: 8px 10px; gap: 4px; }
+  .p-title { font-size: .92rem; } .p-line { font-size: .84rem; } .p-cost { font-size: .82rem; }
   .crisis { padding: 10px 12px; gap: 6px; } .crisis p { font-size: .92rem; }
   .intel li { font-size: .8rem; padding: 3px 6px; }
   .memo .previously { font-size: .76rem; } .memo p { font-size: .84rem; }
@@ -567,7 +567,7 @@ body.plain-font .dumbbells li { grid-template-columns: 118px minmax(0, 1fr) 150p
 @media (max-width: 640px) {
   /* Phones: the step dots get their own row and the buttons sit above the text, so Next never moves between steps. */
   .brand > div { display: none; }
-  .dlg-head { flex-direction: column; align-items: flex-start; } .dialogue .dlg-controls { order: 1; } .dialogue #narration { order: 2; } .dialogue .voice { order: 3; }
+  .dlg-head { flex-direction: column; align-items: flex-start; } .dialogue #narration { order: 1; } .dialogue .voice { order: 2; } .dialogue .dlg-controls { order: 3; }
   .vote-head { display: block; }
 }
 
@@ -580,3 +580,70 @@ body.plain-font .dumbbells li { grid-template-columns: 118px minmax(0, 1fr) 150p
 /* Long dialogs keep their buttons in reach. */
 #dialog .modal-actions { position: sticky; bottom: -22px; margin-bottom: -22px; padding-block: 10px 22px; background: var(--panel); z-index: 1; }
 .facil details summary { cursor: pointer; color: var(--amber); font-size: .85rem; } .facil details p { margin-top: 4px; }
+
+/* ---------- v8 ---------- */
+/* Keyboard focus: the notched pixel frame clips anything drawn outside the box, so
+   clipped controls draw their ring inside it. */
+:is(.px-panel, .proposal, .seat, .btn, .header-btn, .owner, .alt, .tab, .stat-pick, .answer, .role-card, .mode-switch span):focus-visible,
+.role-card:has(input:focus-visible), .answer:has(input:focus-visible), .mode-switch input:focus-visible + span {
+  outline: 3px solid var(--gold); outline-offset: -3px; box-shadow: inset 0 0 0 6px #0b1020;
+}
+.btn.gold:focus-visible { outline-color: #0b1020; box-shadow: inset 0 0 0 6px var(--gold); }
+.btn.link:focus-visible { outline-offset: 2px; box-shadow: none; }
+
+/* Notices that must stay on screen: a failed save, a game changed in another tab. */
+.notice { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center;
+  padding: 10px 16px; background: #4a1d1d; border-bottom: var(--px) solid var(--red); color: #ffe3e3; font-weight: 600; text-align: center; }
+.notice[hidden] { display: none; } .notice div { display: flex; gap: 8px; flex-wrap: wrap; }
+.load-note { margin: 0 0 12px; padding: 8px 10px; border: 2px dashed var(--amber); color: #f7d9a0; font-size: .9rem; }
+
+/* Money after this proposal, before the vote. */
+.vote-head { flex-wrap: wrap; }
+.money-after { flex-basis: 100%; display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 10px; background: #0b1020; border: 2px solid var(--frame); color: var(--muted); font-size: .9rem; }
+.money-after b { color: var(--ink); } .money-after .px-icon { color: var(--gold); flex: none; }
+.money-after.bad { border-color: var(--red); background: #2a1216; color: #ffd0d0; } .money-after.bad b, .money-after.bad .px-icon { color: #ff8080; }
+dialog .money-after { margin: 4px 0 10px; }
+.dock-inner small.dock-money.bad { color: #ff8080; font-weight: 700; }
+
+/* Echo cue and, on phones, the board's reactions on the selected card. */
+.p-line.echo { color: #c9b8ff; }
+.p-react { display: none; flex-wrap: wrap; gap: 4px; padding-top: 6px; }
+.p-react i { font-style: normal; font-family: var(--display); font-size: .5rem; padding: 3px 5px; color: #0b1020; background: #c9d3ea; }
+.p-react i.for { background: var(--green); } .p-react i.against { background: var(--red); color: white; }
+@media (max-width: 900px) { .p-react { display: flex; } }
+
+/* Bottom-row reactions sit above the seats, so a 768px-high screen never cuts them off. */
+.table-scene .row:last-child .seat-wrap .bubble { top: -18px; bottom: auto; }
+.table-scene .row:last-child .bubble::after { top: auto; bottom: -6px; border-bottom-color: transparent; border-top-color: inherit; }
+
+/* The money bar shows a deficit: amber while it grows, green only for a surplus. */
+.bar.deficit.stable { --c: #d9b45a; }
+
+.goal-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: .9rem; color: var(--muted); }
+.goal-line .px-icon { color: var(--gold); flex: none; margin-top: 3px; } .goal-line b { color: var(--ink); }
+.spoiler { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; padding: 6px 10px; border: 2px dashed var(--amber); color: #f7d9a0; }
+.stamp-line.none .stamp { background: #3a4561; }
+
+/* Phones: the story reads first, and the replay buttons sit in a bar fixed to the
+   bottom of the screen, so Next never moves from step to step. */
+@media (max-width: 640px) {
+  body.in-report { padding-bottom: 76px; }
+  body.in-report .dialogue .dlg-controls { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 10px 12px; background: #05070ff2; border-top: var(--px) solid var(--gold-2); justify-content: space-between; }
+}
+
+.real-line.money-after-line { color: var(--ink); } .real-line.money-after-line.bad { color: #ff8080; font-weight: 700; }
+.breach-flag { position: absolute; left: 4px; right: 4px; bottom: 4px; display: flex; gap: 4px; align-items: center; justify-content: center; padding: 3px 4px; background: var(--red); color: white; font-family: var(--display); font-size: .5rem; letter-spacing: .02em; text-align: center; z-index: 2; }
+/* The lock-in keeps the "due" numbers, so the call is made with the same facts as the decision screen. */
+.hud.compact.ahead .stat, .hud.compact.ahead .stat-pick { grid-template-columns: 22px 98px minmax(0, 1fr) 70px 78px; } .hud.compact.ahead .pop { display: block; }
+@media (max-width: 640px) { .hud.compact.ahead .stats .stat, .hud.compact.ahead .stats .stat-pick { grid-template-columns: 18px minmax(0, 1fr) auto auto; } }
+@media (max-width: 640px) { .dock-inner small.dock-money { display: block; font-size: .78rem; } }
+
+/* Round 2 */
+/* Focus on gold buttons: a navy ring inside a light edge, so it shows on a cream button. */
+.btn.gold:focus-visible { outline: 4px solid #0b1020; outline-offset: -8px; box-shadow: inset 0 0 0 4px #fffbe8; }
+/* Keyboard focus in a long dialog stays clear of the sticky Back / Lock-in footer. */
+#dialog { scroll-padding-block: 24px 96px; }
+.table-scene.reacting .tabletop span { visibility: hidden; }
+.facil .timer { white-space: nowrap; }
+.commit-warn { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; color: #ff8080; font-weight: 700; font-size: .9rem; }
+.commit-warn + .btn { margin-left: 0; }

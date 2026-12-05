@@ -30,15 +30,15 @@ Northbrook.content = (() => {
   const metrics = [
     { id: 'budget', label: 'Money', icon: 'finance', start: 0, plain: 'Position against a break-even plan. Below £0 is a deficit: spending more than the trust receives.' },
     { id: 'access', label: 'Access', icon: 'access', start: 52, plain: 'How quickly patients are seen and treated. Low access means long waits.',
-      real: { label: 'A&E patients seen within 4 hours', short: 'seen in 4 hrs at A&E', unit: '%', base: 40, slope: 0.6, standard: 'NHS standard 78%' } },
+      real: { label: 'A&E patients seen within 4 hours', short: 'seen in 4 hrs at A&E', unit: '%', base: 40, slope: 0.6, comparison: [78], standard: 'NHS standard 78%' } },
     { id: 'safety', label: 'Safety', icon: 'safety', start: 66, plain: 'How safe care is: enough checks, staff and space to avoid harm.',
-      real: { label: 'patients receiving harm-free care', short: 'harm-free care', unit: '%', base: 80, slope: 0.2, standard: 'most trusts 93–96%' } },
+      real: { label: 'patients receiving harm-free care', short: 'harm-free care', unit: '%', base: 80, slope: 0.2, comparison: [93, 96], standard: 'most trusts 93–96%' } },
     { id: 'staff', label: 'Workforce', icon: 'staff', start: 60, plain: 'Whether staff can keep going: rest, cover and morale.',
-      real: { label: 'staff off sick across the trust on a typical day', short: 'off sick, trust-wide', unit: '%', base: 14, slope: -0.12, standard: 'NHS average about 5%' } },
+      real: { label: 'staff off sick across the trust on a typical day', short: 'off sick, trust-wide', unit: '%', base: 14, slope: -0.12, comparison: [5], standard: 'NHS average about 5%' } },
     { id: 'experience', label: 'Experience', icon: 'experience', start: 60, plain: 'How patients and families feel about their care.',
-      real: { label: 'patients who would recommend the ward (Friends and Family Test)', short: 'would recommend us', unit: '%', base: 62, slope: 0.45, standard: 'NHS average about 94%' } },
+      real: { label: 'patients who would recommend the ward (Friends and Family Test)', short: 'would recommend us', unit: '%', base: 62, slope: 0.45, comparison: [94], standard: 'NHS average about 94%' } },
     { id: 'trust', label: 'Confidence', icon: 'trust', start: 60, plain: 'How much the public, regulators and partners trust the board.',
-      real: { label: 'formal complaints a month', short: 'complaints a month', unit: '', base: 96, slope: -0.9, standard: 'a typical trust our size: about 35' } },
+      real: { label: 'formal complaints a month', short: 'complaints a month', unit: '', base: 96, slope: -0.9, comparison: [35], standard: 'a typical trust our size: about 35' } },
   ];
 
   // Six board roles. Objectives are weighted 3/2/1: a headline target, a
@@ -269,7 +269,7 @@ Northbrook.content = (() => {
           lesson: 'Saving money by moving staff shifts the cost to workload and waiting lists.' },
         { id: 'lounge', title: 'Open the discharge lounge late', headline: 'LATE LOUNGE GETS PATIENTS HOME', helps: ['access'], hurts: ['staff', 'budget'], tag: 'Flow', scene: 'lounge',
           description: 'Keep the discharge lounge and transport running into the evening.',
-          gain: 'Biggest boost to access', risk: 'Needs staff every evening and becomes a running cost',
+          gain: 'Frees beds by getting patients home earlier', risk: 'Needs staff every evening and becomes a running cost',
           effects: { budget: -600, access: 8, safety: 2, staff: -2, experience: 6, trust: 4 },
           recurring: 300,
           outcome: 'Beds free up hours earlier each day. The late lounge needs staff every evening from now on.',

@@ -3,7 +3,7 @@
 **Time:** about 45 minutes for 3–6 students: 5 to choose roles, about 8 per quarter, 8 for the year-end.
 These timings come from a simulated session. Replace them with your own after a real one.
 
-**Before:** open `index.html` on the projected laptop, press F11, then click **Facilitator** in the top bar. Each quarter now shows your prompt and a timer. Print the role cards from **Facilitator notes → Print role cards**.
+**Before:** open `index.html` on the projected laptop, press F11, then click **Facilitator** in the game menu. Each quarter now shows your prompt and a timer. Print the role cards from **Facilitator notes → Print role cards**.
 
 **Roles:** one card per student. One person drives the mouse; everyone argues. With fewer than six players, leave roles out rather than doubling up.
 

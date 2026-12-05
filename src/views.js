@@ -93,14 +93,14 @@ Northbrook.views = (() => {
         const red = line(metric.id), band = E.band(metric.id, amount), real = realWorld(metric.id, amount);
         const popText = step ? `${since ? arrow(step) : ''}${delta(metric.id, step)}` : since ? '=' : '';
         const inner = `<span class="stat-icon">${icon(metric.icon)}</span><span class="stat-name">${metric.label}<small class="band-word ${band}">${bandLabel[band]}</small></span>${since && real ? `<span class="bar-cell">${bar(metric.id, amount, ghost)}<small class="real-line">≈ ${real.value} ${esc(real.short)}</small></span>` : bar(metric.id, amount, ghost)}
-          <b class="stat-value">${value(metric.id, amount)}</b><em class="pop ${tone(step)}">${popText}</em>
+          <b class="stat-value">${value(metric.id, amount)}</b>${!compact || since ? `<em class="pop ${tone(step)}">${popText}</em>` : ''}
           <span class="sr-only">${bandLabel[band]}${real ? `, about ${real.text}` : ''}${red ? `, red line ${value(metric.id, red.min)}` : ''}${ghost !== null && ghost !== amount ? `, falls to ${value(metric.id, ghost)} if nothing changes` : ''}</span>`;
         const canPick = interactive && metric.id !== 'budget';
         const tip = real ? ` title="${esc(`${metric.label} ${amount} ≈ ${real.text} (illustrative; ${real.standard})`)}"` : '';
         return `<li class="stat${step && change ? ' changed ' + tone(step) : ''}${picked === metric.id ? ' picked' : ''}${metric.id === 'budget' ? ' money' : ''}"${tip}>${canPick
           ? `<button type="button" class="stat-pick" data-action="predict" data-metric="${metric.id}" aria-pressed="${picked === metric.id}">${inner}</button>` : inner}</li>`;
       }).join('')}</ul>
-      ${compact ? '' : `<p class="px-foot">${icon('flag')} Red-line notches: safety ${line('safety').min}, access ${line('access').min}, money ${value('budget', line('budget').min)}.</p>`}
+      ${!compact || pressure ? `<p class="px-foot">${icon('flag')} Red lines: safety ${line('safety').min}, access ${line('access').min}, money ${value('budget', line('budget').min)}.</p>` : ''}
     </section>`;
   }
 
@@ -146,15 +146,15 @@ Northbrook.views = (() => {
 
   const qpips = index => `<span class="qpips" aria-hidden="true">${quarters.map((_, i) => `<i class="${i < index ? 'done' : i === index ? 'now' : ''}"></i>`).join('')}</span>`;
 
-  function hospitalMap(id, caption, extraClass = '', overlay = '') {
+  function hospitalMap(id, caption, extraClass = '') {
     const labels = P.LABELS.map(([text, x, y, key]) => `<span class="room${key ? ' landmark' : ''}" style="left:${(x / P.COLS * 100).toFixed(2)}%;top:${(y / P.ROWS * 100).toFixed(2)}%${x / P.COLS > .85 ? ';transform:translate(-100%, -50%)' : x / P.COLS < .15 ? ';transform:translate(0, -50%)' : ''}">${esc(text)}</span>`).join('');
     return `<figure class="map ${extraClass}">
       <div class="map-frame"><div class="map-zoom"><canvas data-pixel="hospital" data-map="${id}" width="960" height="544" aria-hidden="true"></canvas>
         <div class="map-overlay" aria-hidden="true">${labels}<span class="map-sign" id="${id}-sign" hidden></span><div class="floaters" id="${id}-floaters"></div></div></div>
-        <span class="map-money" id="${id}-money" aria-hidden="true"></span>${overlay}</div>
+        <span class="map-money" id="${id}-money" aria-hidden="true"></span></div>
       <figcaption><span class="sr-only" id="${id}-desc"></span><span id="${id}-caption">${esc(caption)}</span></figcaption></figure>`;
   }
-  function mapOverlay({ scene, dressing, snapshot, floaters = [], signText = null, zoom = null, scale = 1.75, card = null }) {
+  function mapOverlay({ scene, dressing, snapshot, floaters = [], signText = null, zoom = null, scale = 1.75 }) {
     const zoneOf = key => P.ZONES[key] || P.ZONES.front;
     const signDef = P.SCENES[scene]?.signs?.[0] || P.DRESSING[dressing]?.sign;
     // Keep signs and floaters inside the visible window, even when the map is zoomed:
@@ -162,14 +162,12 @@ Northbrook.views = (() => {
     const zx = zoom ? (zoom.x + zoom.w / 2) / P.COLS * 100 : 50, lo = zoom ? zx - zx / scale : 0, hi = zoom ? zx + (100 - zx) / scale : 100;
     const place = zone => {
       const x = Math.max(lo + 2, Math.min(hi - 2, (zone.x + zone.w / 2) / P.COLS * 100)), r = (x - lo) / (hi - lo);
-      let ax = r > .66 ? '-100%' : r < .34 ? '0%' : '-50%', left = x;
-      // On the decision screen the crisis card covers one side: keep the sign on the other.
-      if (card === 'right' && x > 30) { left = Math.min(x, 50); ax = '-100%'; } else if (card === 'left' && x < 70) { left = Math.max(x, 50); ax = '0%'; }
+      const ax = r > .66 ? '-100%' : r < .34 ? '0%' : '-50%';
       const top = (zone.y < 4 ? zone.y + zone.h + 1.4 : zone.y) / P.ROWS * 100;
       const zy = zoom ? (zoom.y + zoom.h / 2) / P.ROWS * 100 : 50, loY = zoom ? zy - zy / scale : 0, hiY = zoom ? zy + (100 - zy) / scale : 100;
       // In the lower part of the view, floaters stack upwards so the frame bottom never clips them.
       const dir = (top - loY) / (hiY - loY) > .45 ? -1 : 1;
-      return `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;--ax:${ax};--dir:${dir}`;
+      return `left:${x.toFixed(2)}%;top:${top.toFixed(2)}%;--ax:${ax};--dir:${dir}`;
     };
     const fz = zoneOf(P.SCENES[scene]?.zone || P.DRESSING[dressing]?.zone);
     return {
@@ -185,8 +183,11 @@ Northbrook.views = (() => {
     const { now, later, recurring } = E.cost(index, optionId);
     const option = E.optionFor(index, optionId);
     const parts = [now < 0 ? `${short ? '' : 'Costs '}<b>${money(now)}</b> now` : now > 0 ? `Saves <b>${money(now)}</b>` : '<b>No new spend</b>'];
-    if (later) parts.push(`${money(later)} next ${option.commitment.quarters > 1 ? `${option.commitment.quarters} qtrs` : 'qtr'}`);
-    if (recurring) parts.push(`${money(recurring)}/qtr after this year`);
+    if (later) {
+      const { quarters: duration, effects } = option.commitment;
+      parts.push(duration > 1 ? `${money(effects.budget)}/qtr for ${duration} qtrs` : `${money(later)} next qtr`);
+    }
+    if (recurring) parts.push(`${money(recurring)}/qtr next year`);
     return parts.join(' · ');
   }
 
@@ -219,14 +220,13 @@ Northbrook.views = (() => {
               ${mode === 'group' ? button('all-seats', 'Fill all six seats', 'link') : ''}
             </fieldset>
             <p class="form-error" id="seat-error" role="alert" hidden>Pick at least one seat to start.</p>
-            <div class="text-style"><span class="px-legend">3 · Text</span>${button('font-pixel', 'Pixel', 'ghost small', 'aria-pressed="false" data-font="pixel"')}${button('font-plain', 'Plain (easier to read)', 'ghost small', 'aria-pressed="false" data-font="plain"')}</div>
-            <label class="checkline"><input name="warmup" type="checkbox"> Warm-up quiz first <small>(+4 min)</small></label>
-            <button class="btn gold big start" type="submit">START THE YEAR ${icon('arrow')}</button>
+            <div class="setup-actions"><button class="btn gold big start" type="submit">START THE YEAR ${icon('arrow')}</button>
+              <label class="checkline"><input name="warmup" type="checkbox"> Warm-up quiz first <small>(+4 min)</small></label></div>
           </form>
           <p class="px-foot">${storageAvailable ? 'Saves on this device.' : 'This browser can’t save: keep the tab open.'} Everything here is fictional.</p>
         </section>
-        <section class="px-panel how">
-          <header class="px-title">${icon('info')}<h2>How a quarter plays</h2></header>
+        <details class="px-panel how">
+          <summary>How a quarter plays</summary>
           <ol class="howto">
             <li><span>1</span><p><b>A crisis hits.</b> Read the board pack and watch the stat bars: the striped blocks are pressure already coming.</p></li>
             <li><span>2</span><p><b>Argue, then pick.</b> Each proposal shows its cost. The board reacts to what the card says.</p></li>
@@ -234,7 +234,7 @@ Northbrook.views = (() => {
             <li><span>4</span><p><b>Watch it play out.</b> The hospital reacts, then the Gazette prints the front page.</p></li></ol>
           <div class="redbox">${icon('flag')}<div><b>Three red lines</b><ul>${rules.redLines.map(item => `<li>${esc(item.plain)}</li>`).join('')}</ul><span>Break one and the regulator steps in.</span></div></div>
           <div class="link-row">${button('guide', 'How to play', 'link')}${button('glossary', 'Word list', 'link')}${button('facilitator-notes', 'Facilitator notes', 'link')}</div>
-        </section>
+        </details>
       </div>
     </div>`;
   }
@@ -284,8 +284,10 @@ Northbrook.views = (() => {
     const metric = metricById(last.minute.prediction), owner = roleById(last.minute.owner), rightful = E.ownerFor(metric.id);
     const before = last.opening[metric.id], now = last.closing[metric.id], red = line(metric.id), band = E.band(metric.id, now);
     const advice = red && now - red.min < 0 ? `Below the red line (${red.min}): the regulator is watching. Fix it now.` : red && now - red.min === 0 ? `Sitting exactly on the red line: one more point and it breaks.` : red && now - red.min < 8 ? `Only ${now - red.min} above the red line: protect it this quarter.` : ['concern', 'critical'].includes(band) ? 'Below where it should be: the board should act.' : now < before ? 'Still falling: keep an eye on it.' : 'Holding up.';
-    return `<aside class="memo" aria-label="Since the last board"><span class="memo-tag">MEMO</span><canvas data-portrait="${owner.id}" width="24" height="24" aria-hidden="true"></canvas>
-      <div class="memo-body">${previously(rounds, metric.id)}<p><b>${esc(owner.short)} review (agreed Q${last.index + 1}):</b> ${metric.label} went ${before} → ${now}. ${advice}${owner.id === rightful.id ? '' : ` (The ${esc(rightful.short)} owns ${metric.label.toLowerCase()}.)`}</p></div></aside>`;
+    const followUp = quarters[last.index + 1]?.after?.[last.minute.choice];
+    return `<details class="decision-memo"><summary><b>Last quarter</b>${followUp ? ` ${esc(followUp)}` : ''}</summary>
+      <aside class="memo" aria-label="Since the last board"><canvas data-portrait="${owner.id}" width="24" height="24" aria-hidden="true"></canvas>
+        <div class="memo-body">${previously(rounds, metric.id)}<p><b>${esc(owner.short)} review (agreed Q${last.index + 1}):</b> ${metric.label} went ${before} → ${now}. ${advice}${owner.id === rightful.id ? '' : ` (The ${esc(rightful.short)} owns ${metric.label.toLowerCase()}.)`}</p></div></aside></details>`;
   }
   function facilCallout(index, startedAt, snapshot = null) {
     const notes = facilitator.quarters[index];
@@ -320,25 +322,34 @@ Northbrook.views = (() => {
   }
   const optionsGrid = (index, selected) => `<div class="proposals">${quarters[index].options.map((option, i) => proposal(index, option, 'ABCD'[i], selected)).join('')}</div>`;
 
+  function panelTabs(group, entries) {
+    return `<div class="workspace-tabs" role="group" aria-label="${esc(group)}">${entries.map(([id, label, symbol], i) =>
+      button('workspace-panel', `${symbol ? icon(symbol) : ''}${esc(label)}`, 'ghost small', `aria-controls="${id}" aria-pressed="${i === 0}"`)).join('')}</div>`;
+  }
+
   function decision(index, rounds, state, selected, startedAt, focus) {
     const q = quarters[index], snapshot = rounds.at(-1)?.closing ?? E.initial();
     // Striped "pressure already coming": earlier deals, outside pressure and any knock-on that would then fire.
     const before = rounds.at(-1) ?? { index: -1, closing: E.initial(), upcoming: [] }, ahead = E.project(before).snapshot;
     const pressure = Object.fromEntries(metrics.map(m => [m.id, ahead[m.id] - snapshot[m.id]]));
-    const zone = P.ZONES[q.zone], side = zone.x + zone.w / 2 < 16 ? ' right' : '';
-    const crisis = `<div class="cutscene${side}"><div class="kicker">${qpips(index)} Q${index + 1} OF 4 · ${esc(q.season)}</div><h1>${esc(q.title)}</h1><p>${esc(q.summary)}</p>
-      <ul class="intel">${q.evidence.map(item => `<li><b>${esc(item.value)}</b> ${esc(item.label)}</li>`).join('')}</ul>${button('board-pack', `${icon('file')} BOARD PACK`, 'gold small')}</div>`;
-    return `<div class="wrap session">
+    const crisis = `<div class="cutscene"><div class="crisis-top"><div class="kicker">${qpips(index)} Q${index + 1} OF 4 · ${esc(q.season)}</div>
+      ${button('board-pack', `${icon('file')} BOARD PACK`, 'ghost small')}</div><h1>${esc(q.title)}</h1><p>${esc(q.summary)}</p>
+      <ul class="intel">${q.evidence.map(item => `<li><b>${esc(item.value)}</b> ${esc(item.label)}</li>`).join('')}</ul></div>`;
+    return `<div class="wrap session decision-workspace">
       <div class="decision-grid">
         <div class="decision-main">
-          ${hospitalMap('main', `Q${index + 1}: ${q.short}`, 'hero', crisis)}
+          <section class="crisis-scene" id="crisis-intro">${crisis}${hospitalMap('main', `Q${index + 1}: ${q.short}`, 'hero')}</section>
           ${reviewCallback(rounds)}
           <section class="vote" aria-labelledby="options-heading"><h2 id="options-heading" class="question">${icon('star')} ${esc(q.question)}</h2>${optionsGrid(index, selected)}</section>
         </div>
-        <aside class="decision-side">
-          ${facilCallout(index, startedAt, index === quarters.length - 1 ? snapshot : null)}
-          ${hud({ snapshot, pressure, title: 'Hospital status' })}
-          <div id="board-slot">${boardTable(state.seats, rounds, { stances: selected ? E.stances(index, selected) : null, focus })}</div>
+        <aside class="decision-side workspace-switcher" aria-label="Board workspace">
+          ${panelTabs('Board workspace', [['decision-status', 'Status & board', 'star'], ['decision-reports', 'Board reports', 'file']])}
+          <div id="decision-status" class="workspace-content">
+            ${hud({ snapshot, pressure, title: 'Hospital status', compact: true })}
+            <div id="board-slot">${boardTable(state.seats, rounds, { stances: selected ? E.stances(index, selected) : null, focus })}</div>
+            ${facilCallout(index, startedAt, index === quarters.length - 1 ? snapshot : null)}
+          </div>
+          <div id="decision-reports" class="workspace-content" hidden>${boardPack(index, rounds, ahead)}</div>
         </aside>
       </div>
     </div>`;
@@ -402,6 +413,10 @@ Northbrook.views = (() => {
       running += amount;
     });
     rows.push({ label: `End of Q${round.index + 1}`, from: 0, to: running, total: true, shown: beat === -1 });
+    return moneyBridge(rows, 'Money this quarter', beat === -1 ? `ended ${value('budget', running)}` : 'building…');
+  }
+
+  function moneyBridge(rows, title, subtitle = '') {
     const redMin = line('budget').min, values = rows.flatMap(r => [r.from, r.to]);
     const near = Math.min(...values) - redMin < 1500;
     const lo = Math.min(0, ...values, near ? redMin : 0) - 100, hi = Math.max(0, ...values) + 100;
@@ -412,7 +427,7 @@ Northbrook.views = (() => {
       return `<li class="${r.shown ? '' : 'pending'}${r.total ? ' is-total' : ''}"><span class="br-label">${esc(r.label)}${r.detail ? `<small>${esc(r.detail)}</small>` : ''}</span>
         <span class="br-track">${r.shown ? `<i class="${cls}" style="left:${pct(a)}%;width:${Math.max(0.8, pct(b) - pct(a)).toFixed(2)}%"></i>` : ''}</span><b class="${cls}">${r.shown ? amount : '…'}</b></li>`;
     }).join('');
-    return `<section class="px-panel water" aria-label="Money this quarter"><header class="px-title">${icon('coin')}<h2>Money this quarter</h2><span class="legend">${beat === -1 ? `ended ${value('budget', running)}` : 'building…'}</span></header>
+    return `<section class="px-panel water" aria-label="${esc(title)}"><header class="px-title">${icon('coin')}<h2>${esc(title)}</h2>${subtitle ? `<span class="legend">${esc(subtitle)}</span>` : ''}</header>
       <ul class="bridge" style="--zero:${pct(0)}%${near ? `;--redpos:${pct(redMin)}%` : ''}">${body}</ul>
       <p class="px-foot"><span class="key total"></span>position <span class="key bad"></span>cost <span class="key good"></span>saving · ${near ? `<span class="key red"></span>red line ${value('budget', redMin)}` : `red line ${value('budget', redMin)} is ${money(Math.min(...values) - redMin)} away`}</p></section>`;
   }
@@ -453,7 +468,7 @@ Northbrook.views = (() => {
   }
 
   function tickets(round, final) {
-    if (!round.upcoming.length) return '<p class="px-foot">Nothing carries over.</p>';
+    if (!round.upcoming.length) return `<p class="px-foot">${final ? 'No further one-off commitments.' : 'Nothing carries over.'}</p>`;
     return `<ul class="tickets">${round.upcoming.map(item => `<li class="${item.kind}"><span class="t-kind">${item.kind === 'carry' ? 'IOU' : item.kind === 'regulator' ? 'REGULATOR' : 'CREDIT'}</span><b>${esc(item.title)}</b><span class="t-when">${item.kind === 'carry' ? `${item.remaining} more qtr${item.remaining > 1 ? 's' : ''}` : 'next qtr'}${final ? ' · next year’s board' : ''}</span><span class="chips">${chips(item.effects)}</span></li>`).join('')}</ul>`;
   }
 
@@ -461,20 +476,20 @@ Northbrook.views = (() => {
     const round = rounds.at(-1), index = round.index, choice = E.optionFor(index, round.minute.choice), final = index === quarters.length - 1;
     const snapshot = beat < 0 ? round.closing : round.entries[beat].snapshot, change = beat < 0 ? null : round.entries[beat].effects;
     const steps = round.entries.length + 1;
-    return `<div class="wrap session">
+    const followUp = beat === -1 ? `<div class="report-cols two">
+      <section class="px-panel"><header class="px-title">${icon('clock')}<h2>What if we’d chosen…</h2></header><div id="compare-body">${compare(rounds, round, compareId)}</div></section>
+      <section class="px-panel"><header class="px-title">${icon('coin')}<h2>Carries into ${final ? 'next year' : `Q${index + 2}`}</h2></header>${tickets(round, final)}<div class="lesson">${icon('star')}<p><b>Take to your next board:</b> ${esc(choice.lesson)}</p></div></section>
+    </div>` : '';
+    return `<div class="wrap session quarter-report${beat === -1 ? ' quarter-end' : ''}">
       ${round.breaches.length && beat === -1 ? `<section class="breach" role="alert">${icon('flag')}<div><b>RED LINE BROKEN: ${round.breaches.map(id => rules.redLines.find(item => item.id === id).title.toUpperCase()).join(' & ')}</b> ${round.breaches.map(id => esc(final ? rules.redLines.find(item => item.id === id).consequence.replace(/next quarter/g, 'next year') : rules.redLines.find(item => item.id === id).consequence)).join(' ')}${final ? ' The inspectors cap this year’s rating.' : ''}</div></section>` : ''}
       <div class="report-grid">
-        <div class="report-main"><div class="stage">${hospitalMap('main', `Q${index + 1}: ${choice.title}`, 'hero')}${dialogue(round, beat)}</div>${beat === -1 ? gazette(round, false, true) : ''}</div>
+        <div class="report-main">${beat === -1 ? gazette(round, false, true) : ''}<div class="stage">${hospitalMap('main', `Q${index + 1}: ${choice.title}`, 'hero')}${dialogue(round, beat)}</div>${followUp}</div>
         <aside class="report-side">
           <div id="hud-slot">${beat === -1 ? hud({ snapshot, since: round.opening, title: `End of Q${index + 1}`, compact: true }) : hud({ snapshot, change, title: `Step ${beat + 1} of ${steps}` })}</div>
           ${beat === -1 ? `${final || index === 0 ? '' : forecastLine(rounds, state)}${waterfall(round, -1)}${stamps(round)}` : `<div id="water-slot">${waterfall(round, beat)}</div>`}
         </aside>
       </div>
-      ${beat === -1 ? `<div class="report-cols two">
-        <section class="px-panel"><header class="px-title">${icon('clock')}<h2>What if we’d chosen…</h2></header><div id="compare-body">${compare(rounds, round, compareId)}</div></section>
-        <section class="px-panel"><header class="px-title">${icon('coin')}<h2>Carries into ${final ? 'next year' : `Q${index + 2}`}</h2></header>${tickets(round, final)}<div class="lesson">${icon('star')}<p><b>Take to your next board:</b> ${esc(choice.lesson)}</p></div></section>
-      </div>
-      <aside class="facil facil-only"><b>${icon('info')} FACILITATOR:</b> ask who saw this coming, and whose goals took the hit. Then: ${final ? 'move to the year-end inspection.' : 'use “What if” only if there is time.'}</aside>` : ''}
+      ${beat === -1 ? `<aside class="facil facil-only"><b>${icon('info')} FACILITATOR:</b> ask who saw this coming, and whose goals took the hit. Then: ${final ? 'move to the year-end inspection.' : 'use “What if” only if there is time.'}</aside>` : ''}
     </div>`;
   }
 
@@ -525,9 +540,11 @@ Northbrook.views = (() => {
     const transferDone = state.answers.transfer.length === questions.transfer.length;
     return `<div class="wrap session debrief">
       <div class="report-grid">
-        ${hospitalMap('final', 'Northbrook at year-end', 'hero', `<div class="cutscene ins right"><div class="kicker">YEAR-END INSPECTION</div>
+        <section class="inspection-hero"><div class="cutscene ins"><div class="kicker">YEAR-END INSPECTION</div>
           <div class="big-stamp level-${result.level}"><span>RATED</span><b>${result.rating.toUpperCase()}</b></div>
-          <h1>${esc(result.headline.title)}</h1><p>${esc(result.headline.sentence)}</p></div>`)}
+          <h1>${esc(result.headline.title)}</h1><p>${esc(result.headline.sentence)}</p>
+          <p class="inspection-score">Whole-hospital score <b>${result.average}%</b> · Next year’s recurring bill <b>${money(recurring)}/qtr</b></p></div>
+          ${hospitalMap('final', 'Northbrook at year-end', 'hero')}</section>
         <aside class="px-panel ins-side"><header class="px-title">${icon('star')}<h2>How balanced was the year?</h2></header>${radar(rounds)}
           <p class="px-foot"><span class="key ring"></span>start of year <span class="key teal"></span>year-end, coloured by status <span class="key red"></span>red line</p>
           <div class="badges">${lines.map(item => `<span class="badge ${item.met ? 'held' : 'broken'}">${icon(item.met ? 'check' : 'flag')}<b>${esc(item.title)}</b>${item.met ? 'held' : `broke Q${item.breachedIn}`}</span>`).join('')}
@@ -554,31 +571,57 @@ Northbrook.views = (() => {
 
   const knockOnsAhead = round => E.project(round ?? { index: -1, closing: E.initial(), upcoming: [] }).steps.filter(step => step.kind === 'system');
 
-  // ---------- dialogs ----------
-  function boardPack(index, rounds) {
-    const q = quarters[index], previous = rounds.at(-1), position = previous?.closing ?? E.initial();
-    const dueAgreed = (previous?.upcoming ?? []).reduce((sum, item) => sum + (item.effects.budget || 0), 0), duePressure = q.headwind.budget || 0;
-    const laterAgreed = previous ? E.forecast(previous) - position.budget - dueAgreed : 0;
-    return `${close()}<div class="kicker">Q${index + 1} BOARD PACK · CONFIDENTIAL</div><h2 id="dialog-title">${esc(q.short)}</h2><p class="sub">${esc(q.brief)}</p>
-      <div class="pack">
-        <section><h3>${icon('file')} The evidence</h3>${q.evidence.map(item => `<div class="intel-card"><b>${esc(item.value)}</b><span>${esc(item.label)}</span><p>${esc(item.detail)}</p></div>`).join('')}</section>
-        <section><h3>${icon('alert')} Coming anyway: ${esc(q.pressure.toLowerCase())}</h3><div class="chips">${chips(q.headwind)}</div>
-          ${knockOnsAhead(previous).map(k => `<h3>${icon('alert')} Knock-on about to fire: ${esc(k.label.toLowerCase())}</h3><div class="chips">${chips(k.effects)}</div>`).join('')}
-          ${previous?.upcoming.length ? `<h3>${icon('coin')} Already agreed</h3>${tickets(previous, false)}` : ''}
-          <h3>${icon('coin')} The money</h3><div class="inv-line"><span>Plan</span><b>£0 (break even)</b></div><div class="inv-line"><span>Now</span><b>${value('budget', position.budget)}</b></div>
-          ${dueAgreed ? `<div class="inv-line"><span>Agreed earlier, due this quarter</span><b class="bad">${delta('budget', dueAgreed)}</b></div>` : ''}
-          ${duePressure ? `<div class="inv-line"><span>Outside pressure this quarter</span><b class="bad">${delta('budget', duePressure)}</b></div>` : ''}
-          <div class="inv-line total"><span>Before your decision</span><b>${value('budget', position.budget + dueAgreed + duePressure)}</b></div>
-          ${laterAgreed ? `<div class="inv-line"><span>Agreed for later quarters</span><b class="bad">${delta('budget', laterAgreed)}</b></div>` : ''}
-          <div class="inv-line"><span>Red line</span><b class="bad">${value('budget', line('budget').min)}</b></div></section>
-      </div>
-      <section class="perf"><h3>${icon('star')} Performance report: what the numbers mean in real life</h3>
-        <table class="perf-table"><thead><tr><th scope="col">Measure</th><th scope="col">Score</th><th scope="col">Status</th><th scope="col">Northbrook equivalent</th><th scope="col">For comparison</th></tr></thead><tbody>
-        ${metrics.filter(m => m.real).map(m => { const v = position[m.id], r = realWorld(m.id, v), b = E.band(m.id, v);
-          return `<tr><th scope="row">${icon(m.icon)} ${m.label}</th><td class="num">${v}</td><td><span class="band-word ${b}">${bandLabel[b]}</span></td><td><b>${r.value}</b> ${esc(r.label)}</td><td class="dim">${esc(r.standard)}</td></tr>`; }).join('')}
-        </tbody></table><p class="px-foot">Illustrative: the game turns each 0–100 score into a figure a real board report would show, so you can see what a 5-point drop means.</p></section>`;
+  function performanceReport(snapshot) {
+    return `<section class="report-panel" aria-labelledby="performance-heading"><h3 id="performance-heading">Performance report</h3>
+      <p class="report-legend"><i></i> Northbrook <span></span> Comparison</p>
+      <ul class="report-metrics">${care.map(metric => {
+        const real = metric.real, reading = realWorld(metric.id, snapshot[metric.id]);
+        const current = Number.parseFloat(reading.value), [lower, upper = lower] = real.comparison;
+        const limit = real.unit === '%' ? 100 : Math.max(70, Math.ceil(current / 10) * 10);
+        const percent = n => n / limit * 100;
+        return `<li><div class="report-reading"><b>${icon(metric.icon)} ${metric.label}</b><strong>${reading.value}</strong></div>
+          <div class="benchmark-track" aria-hidden="true"><i style="width:${percent(current)}%"></i>
+            <span style="left:${percent(lower)}%;width:${percent(upper - lower)}%"></span></div>
+          <div class="report-benchmark"><span>${esc(reading.short)}</span><span>${esc(real.standard)}</span></div></li>`;
+      }).join('')}</ul>
+      <p class="px-foot">Illustrative comparisons used by the game. Each chart starts at zero.</p></section>`;
   }
 
+  function boardPack(index, rounds, ahead) {
+    const q = quarters[index], previous = rounds.at(-1), position = previous?.closing ?? E.initial();
+    const agreed = previous?.upcoming ?? [];
+    const dueAgreed = agreed.reduce((sum, item) => sum + (item.effects.budget || 0), 0);
+    const duePressure = q.headwind.budget || 0;
+    const afterAgreed = position.budget + dueAgreed;
+    const laterAgreed = previous ? E.forecast(previous) - position.budget - dueAgreed : 0;
+    const projected = ahead.budget;
+    const rows = [{ label: 'Current position', from: 0, to: position.budget, total: true, shown: true }];
+    if (dueAgreed) rows.push({ label: 'Agreed earlier', from: position.budget, to: afterAgreed, amount: dueAgreed, shown: true });
+    if (duePressure) rows.push({ label: 'Outside pressure', from: afterAgreed, to: projected, amount: duePressure, shown: true });
+    rows.push({ label: 'Before your decision', from: 0, to: projected, total: true, shown: true });
+    return `<div class="board-pack workspace-switcher">
+      ${panelTabs('Board reports', [['report-situation', 'Situation'], ['report-performance', 'Performance'], ['report-finance', 'Finance']])}
+      <div id="report-situation" class="report-panel">
+        <h3>${esc(q.short)}</h3><p>${esc(q.brief)}</p>
+        <div class="report-evidence">${q.evidence.map(item => `<article class="intel-card"><div><b>${esc(item.value)}</b> <span>${esc(item.label)}</span></div><p>${esc(item.detail)}</p></article>`).join('')}</div>
+        <h3>Without a new decision</h3><p>${esc(q.pressure)}.</p>
+        <ul class="pressure-summary">${metrics.filter(m => ahead[m.id] !== position[m.id]).map(m => {
+          const red = line(m.id), atRisk = red && ahead[m.id] < red.min;
+          return `<li><span>${icon(m.icon)} ${m.label}</span><b class="${tone(ahead[m.id] - position[m.id])}">${value(m.id, position[m.id])} → ${value(m.id, ahead[m.id])}</b>${atRisk ? `<small class="bad">Below the ${value(m.id, red.min)} red line</small>` : ''}</li>`;
+        }).join('')}</ul>
+        ${knockOnsAhead(previous).map(step => `<p class="knock-on-note">${icon('alert')} ${esc(step.label)} · ${esc(effectText(step.effects))}</p>`).join('')}
+      </div>
+      <div id="report-performance" hidden>${performanceReport(position)}</div>
+      <div id="report-finance" class="report-panel" hidden>
+        ${moneyBridge(rows, 'Money before your decision')}
+        <dl class="finance-facts"><div><dt>Break-even plan</dt><dd>£0</dd></div><div><dt>Financial red line</dt><dd>${value('budget', line('budget').min)}</dd></div>
+          ${laterAgreed ? `<div><dt>Already due in later quarters</dt><dd>${delta('budget', laterAgreed)}</dd></div>` : ''}</dl>
+        ${agreed.length ? `<h3>Agreed earlier</h3>${tickets(previous, false)}` : ''}
+      </div>
+    </div>`;
+  }
+
+  // ---------- dialogs ----------
   function journal(rounds, seats) {
     return `${close()}<div class="kicker">BOARD MINUTES</div><h2 id="dialog-title">What the board decided</h2><p class="sub">Board: ${seats.map(id => roleById(id).label).join(', ')}</p>
       ${rounds.length ? `<ol class="minutes">${rounds.map(round => {
@@ -605,7 +648,7 @@ Northbrook.views = (() => {
   function facilitatorNotes() {
     return `${close()}<div class="kicker">FACILITATOR</div><h2 id="dialog-title">Running a session</h2>
       <div class="prose"><p>${esc(facilitator.timing)}</p>
-      <ol><li><b>Before:</b> project the game, print the role cards, and turn on <b>Facilitator</b> in the top bar: each quarter then shows your prompt and a timer.</li>
+      <ol><li><b>Before:</b> project the game, print the role cards, and turn on <b>Facilitator</b> in the game menu. Each quarter shows your prompt and a timer.</li>
         <li><b>Seats:</b> one per student. One person drives; everyone argues. Tap a seat to read its goals aloud.</li>
         ${quarters.map((q, i) => `<li><b>Q${i + 1} · ${esc(q.short)} (${facilitator.quarters[i].minutes} min):</b> ${esc(facilitator.quarters[i].ask)} <em>${esc(facilitator.quarters[i].watch)}</em></li>`).join('')}
         <li><b>Running late?</b> Press SKIP (or S) in the replay and save “What if…” for the year-end.</li>
@@ -626,5 +669,5 @@ Northbrook.views = (() => {
     <div class="modal-actions">${button('close', 'Keep my saved game', 'ghost')}${button('confirm-start', 'START A NEW YEAR', 'gold')}</div>`;
 
   return { esc, icon, value, delta, money, welcome, quiz, quizScore, warmupDone, decision, optionsGrid, boardTable, dock, lockIn, report, hud, waterfall, gazette,
-    stamps, dialogue, compare, debrief, boardPack, journal, guide, glossaryDialog, facilitatorNotes, roleCards, confirmNew, mapOverlay, stepNames, effectText };
+    stamps, dialogue, compare, debrief, journal, guide, glossaryDialog, facilitatorNotes, roleCards, confirmNew, mapOverlay, stepNames, effectText };
 })();

@@ -131,6 +131,7 @@ async function answerAll(page, count) {
 
   // Facilitator mode, plain font, board pack.
   await act(desk, 'again').click();
+  await desk.locator('#sidebar-toggle').click();
   await desk.locator('#facil-btn').click();
   assert.equal(await desk.locator('.facil').first().isVisible(), true);
   assert.match(await desk.locator('#quarter-timer').innerText(), /^\d+:\d\d$/);
@@ -138,9 +139,9 @@ async function answerAll(page, count) {
   await desk.locator('#font-btn').click();
   assert.equal(await desk.evaluate(() => document.body.classList.contains('plain-font')), true);
   await desk.locator('#font-btn').click();
+  await desk.locator('#sidebar-toggle').click();
   await act(desk, 'board-pack').click();
-  assert.equal(await desk.locator('#dialog .intel-card').count(), 3);
-  await desk.keyboard.press('Escape');
+  assert.equal(await desk.locator('#decision-reports .intel-card:visible').count(), 3);
 
   // 2. Solo on a phone, with the warm-up.
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -166,7 +167,8 @@ async function answerAll(page, count) {
   const keys = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   watch(keys);
   await keys.goto(url);
-  await keys.locator('[data-action="font-plain"]').click();
+  await keys.locator('#sidebar-toggle').click();
+  await keys.locator('#font-btn').click();
   await act(keys, 'all-seats').click();
   await keys.locator('#start-form button[type="submit"]').click();
   await keys.locator('.proposals').waitFor();

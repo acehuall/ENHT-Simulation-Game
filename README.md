@@ -12,12 +12,12 @@ The reports are the game: players read RPG-style stat bars that show the pressur
 |---|---|---|
 | Time | about 45 minutes | about 15 minutes |
 | Setup | "A group round one screen", give each player a role (or select all six) | "Just me", pick one role |
-| Facilitator | Turn on **Facilitator** in the top bar: each quarter shows a prompt and a timer | Not needed |
+| Facilitator | Turn on **Facilitator** in the game menu: each quarter shows a prompt and a timer | Not needed |
 
 Each quarter:
 
-1. **A crisis hits.** A title card over the live hospital, three pieces of evidence and the board pack. From Q2 a memo strip says what last quarter set in motion (the Gazette headline, what followed, and any red line that is close). The stat bars show where each measure is, its status word (Strong … Critical), its red-line notch, and (striped) the pressure already coming whatever you do. The board pack's performance report turns each score into an illustrative real-world figure (A&E 4-hour %, harm-free care, sickness absence, Friends and Family Test, complaints).
-2. **Argue, then pick a proposal.** Each illustrated card shows its cost in coins: now, later and ongoing. Highlighting one makes the board react (YES! / NO! / HMM) based on each role's own measure. The rest of the effects are hidden: that is the judgement.
+1. **A crisis hits.** Read the crisis brief beside the live hospital. Board reports open alongside the proposals and show the situation, performance comparisons and a money forecast. On the first play, a 10-second skippable walkthrough introduces the decision screen. From Q2 the memo strip says what the previous decision set in motion. Open it for the reviewer’s update and any warning. The stat bars show where each measure is, its status word (Strong … Critical), its red-line notch, and (striped) the pressure already coming whatever you do. The board pack's performance report turns each score into an illustrative real-world figure (A&E 4-hour %, harm-free care, sickness absence, Friends and Family Test, complaints).
+2. **Argue, then pick a proposal.** Each illustrated card shows its immediate cost, any later charges and any running costs. Highlighting one makes the board react (YES! / NO! / HMM) based on each role's own measure. The rest of the effects are hidden: that is the judgement.
 3. **Lock it in with two taps:** tap the stat bar you expect to take the biggest hit, and pick who checks on it. Calling it right earns +2 confidence next quarter.
 4. **Watch it play out.** The camera zooms into your decision, then steps through anything agreed earlier, any regulator response, outside pressure and knock-on effects, with the stat bars and a money bridge (start → each step → end, every row labelled) building as you go. If you misclick, the lock-in screen has a Back button: there is no undo once the replay starts. At the end the Gazette prints, the verdict stamps land, the status panel shows ▲/▼ change over the quarter, from Q2 **On this course** gives the rating the inspectors would give if nothing else changed (counting costs already coming) and warns when a red line will break next quarter, and **What if we'd chosen…** shows the alternate timeline.
 
@@ -62,7 +62,7 @@ npm test            # engine rules, including that every balance check passes
 
 ## Development
 
-No build step. Plain HTML, CSS and JavaScript, loaded with `defer` so it works from `file://`. Fonts (DotGothic16, Tiny5, VT323, Press Start 2P) are bundled under the SIL Open Font License; the **Aa** button switches to a plain system font for anyone who finds pixel type hard to read.
+No build step. Plain HTML, CSS and JavaScript, loaded with `defer` so it works from `file://`. Fonts (DotGothic16, Tiny5, VT323, Press Start 2P) are bundled under the SIL Open Font License. **Plain text** in the game menu switches to a plain system font for anyone who finds pixel type hard to read.
 
 ```
 src/content.js   scenario text, roles, rules, quiz items, facilitator notes, word list

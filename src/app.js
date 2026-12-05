@@ -7,6 +7,7 @@
   const V = Northbrook.views;
   const KEY = 'trust-in-balance-v3';
   const FACIL_KEY = 'trust-in-balance-facilitator';
+  const TOUR_KEY = 'trust-in-balance-intro-seen';
   const $ = selector => document.querySelector(selector);
   const game = $('#game'), dockHost = $('#action-dock'), dialog = $('#dialog'), dialogBody = $('#dialog-content'), status = $('#announcement');
 
@@ -25,6 +26,11 @@
   let focusSeat = null;      // seat whose goals are shown under the board table
   let advanced = false;      // replay has moved past step 1 (undo is then closed)
   let debriefTab = 'pages';
+  let tourTimer = null;
+  let tourStep = 0;
+  let tourScroll = 0;
+  let tourSeen = false;
+  try { tourSeen = localStorage.getItem(TOUR_KEY) === 'yes'; } catch { /* ignore */ }
 
   // ---------- storage ----------
   function load() {
@@ -68,10 +74,12 @@
   function render(focus = true) {
     const all = rounds();
     const phase = state?.phase;
+    document.body.dataset.phase = recall ? 'quiz' : phase || 'welcome';
     dockHost.innerHTML = '';
     document.body.classList.toggle('has-dock', phase === 'decision' && !recall);
     $('#exit-btn').hidden = !(state || recall);
     $('#journal-btn').hidden = !state || !all.length || !!recall;
+    $('#tour-btn').hidden = phase !== 'decision' || !!recall;
 
     if (recall) {
       game.innerHTML = recall.finished
@@ -92,8 +100,7 @@
       game.innerHTML = V.debrief(all, state, focusSeat, debriefTab);
     }
     maps = Northbrook.pixel.mountAll(game, all.at(-1)?.closing ?? E.initial());
-    fitDecisionMap();
-    if (typeof applyFont === 'function') applyFont();
+    applyFont();
     updateMaps(true);
     tickTimer();
 
@@ -105,18 +112,6 @@
     }
   }
 
-  // When the crisis card makes the decision map taller than its usual crop,
-  // slide the hospital down so the frame never shows an empty band.
-  function fitDecisionMap() {
-    const frame = game.querySelector('.decision-main .map-frame'), zoom = frame?.querySelector('.map-zoom');
-    if (!zoom) return;
-    zoom.style.transform = '';
-    if (getComputedStyle(zoom).position !== 'absolute') return;
-    const ch = zoom.offsetHeight, fh = frame.clientHeight;
-    zoom.style.transform = `translateY(${Math.round(Math.min(0, Math.max(fh - ch, -0.3 * ch)))}px)`;
-  }
-  window.addEventListener('resize', fitDecisionMap);
-
   // Push the current numbers and scene into the hospital map(s) and overlay.
   function updateMaps(restart = false) {
     if (!state) return;
@@ -125,8 +120,7 @@
       let view;
       if (state.phase === 'decision') {
         const q = quarters[all.length];
-        const cz = Northbrook.pixel.ZONES[q.zone];
-        view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: q.zone, dressing: q.dressing, scene: null, done: false, card: cz.x + cz.w / 2 < 16 ? 'right' : 'left' };
+        view = { snapshot: all.at(-1)?.closing ?? E.initial(), zone: q.zone, dressing: q.dressing, scene: null, done: false };
       } else if (state.phase === 'report') {
         const round = all.at(-1), q = quarters[round.index], option = E.optionFor(round.index, round.minute.choice);
         const entry = beat >= 0 ? round.entries[beat] : null;
@@ -206,9 +200,84 @@
   function begin(settings) {
     state = { version: 3, startedAt: Date.now(), mode: settings.mode, seats: settings.seats, phase: settings.warmup ? 'baseline' : 'decision', minutes: [], answers: { baseline: [], transfer: [] }, quizLocked: false };
     selected = ''; draft = {}; beat = 0; compareId = ''; quarterStart = Date.now();
-    save(); render();
+    go(state.phase);
   }
-  function go(phase) { state.phase = phase; save(); render(); }
+  function go(phase) {
+    state.phase = phase;
+    save();
+    render();
+    if (phase === 'decision' && !state.minutes.length && !tourSeen) startTour();
+  }
+
+  function setMenu(open) {
+    $('#sidebar-toggle').setAttribute('aria-expanded', String(open));
+    $('#game-menu').hidden = !open;
+  }
+
+  function showWorkspacePanel(control, focus = false) {
+    for (const tab of control.parentElement.querySelectorAll('button')) {
+      const active = tab === control;
+      tab.setAttribute('aria-pressed', String(active));
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (focus) control.focus();
+  }
+
+  const tourFrames = [
+    ['#crisis-intro', 'Read the crisis', 'See what happened and who needs help.'],
+    ['#decision-status .hud', 'Check hospital status', 'Stripes show pressure already coming. Red markers are the lines to protect.'],
+    ['[aria-controls="decision-reports"]', 'Open the board reports', 'See the evidence, performance comparisons and costs.'],
+    ['.vote', 'Choose and lock in', 'Compare four proposals. Lock one in to see what happens.'],
+  ];
+
+  function positionSpotlight() {
+    if (tourTimer === null) return;
+    const target = $(tourFrames[tourStep][0]).getBoundingClientRect();
+    const spotlight = $('#tour-spotlight');
+    const top = Math.max(0, target.top - 4), left = Math.max(0, target.left - 4);
+    spotlight.style.top = `${top}px`;
+    spotlight.style.left = `${left}px`;
+    spotlight.style.width = `${Math.max(0, Math.min(innerWidth, target.right + 4) - left)}px`;
+    spotlight.style.height = `${Math.max(0, Math.min(innerHeight, target.bottom + 4) - top)}px`;
+  }
+
+  function startTour() {
+    setMenu(false);
+    showWorkspacePanel($('[aria-controls="decision-status"]'));
+    tourSeen = true;
+    try { localStorage.setItem(TOUR_KEY, 'yes'); } catch { /* ignore */ }
+    tourScroll = window.scrollY;
+    $('#tour-spotlight').hidden = $('#quick-tour').hidden = false;
+    tourTimer = setInterval(() => {
+      const step = tourStep + 1;
+      if (step >= tourFrames.length) stopTour(true);
+      else renderTourStep(step);
+    }, 2500);
+    renderTourStep(0);
+    $('#quick-tour button').focus({ preventScroll: true });
+  }
+
+  function renderTourStep(step) {
+    tourStep = step;
+    const [selector, title, copy] = tourFrames[step];
+    const target = $(selector), box = target.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > innerHeight) target.scrollIntoView({ block: 'nearest' });
+    $('#tour-title').textContent = title;
+    $('#tour-copy').textContent = copy;
+    positionSpotlight();
+  }
+
+  function stopTour(restoreScroll = false) {
+    if (tourTimer === null) return;
+    clearInterval(tourTimer);
+    tourTimer = null;
+    const returnFocus = $('#quick-tour').contains(document.activeElement);
+    $('#tour-spotlight').hidden = $('#quick-tour').hidden = true;
+    if (restoreScroll) window.scrollTo(0, tourScroll);
+    if (returnFocus) game.querySelector('h1')?.focus({ preventScroll: true });
+  }
+  window.addEventListener('resize', positionSpotlight);
+  window.addEventListener('scroll', positionSpotlight, { passive: true });
 
   // ---------- downloads and printing ----------
   function downloadMinutes() {
@@ -287,6 +356,13 @@
   }
 
   document.addEventListener('click', event => {
+    if (event.target.closest('#sidebar-toggle')) {
+      stopTour();
+      setMenu($('#game-menu').hidden);
+      return;
+    }
+    if (!event.target.closest('.game-rail')) setMenu(false);
+    if (!event.target.closest('#quick-tour')) stopTour();
     const control = event.target.closest('[data-action]');
     if (!control || control.disabled) return;
     const action = control.dataset.action;
@@ -301,8 +377,10 @@
       case 'print-cards': printCards(); break;
       case 'journal': if (state) openDialog(V.journal(all, state.seats)); break;
       case 'download': downloadMinutes(); break;
-      case 'board-pack': if (state?.phase === 'decision') openDialog(V.boardPack(all.length, all)); break;
-      case 'font-pixel': case 'font-plain': plain = action === 'font-plain'; applyFont(); try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ } break;
+      case 'board-pack': showWorkspacePanel($('[aria-controls="decision-reports"]'), true); break;
+      case 'workspace-panel': showWorkspacePanel(control); break;
+      case 'tour': startTour(); break;
+      case 'skip-tour': stopTour(true); break;
       case 'all-seats': for (const box of game.querySelectorAll('input[name="seat"]')) box.checked = true; $('#seat-error').hidden = true; break;
       case 'resume': state = structuredClone(saved); selected = ''; beat = -1; advanced = true; compareId = ''; quarterStart = Date.now(); render(); break;
       case 'confirm-start': { const settings = pending; pending = null; dialog.close(); if (settings) begin(settings); break; }
@@ -368,6 +446,12 @@
     const target = event.target;
     if (target.closest?.('input, textarea, select, [contenteditable]')) return;
     const key = event.key.toLowerCase(), phase = state?.phase;
+    if (key === 'escape' && tourTimer !== null) { stopTour(true); return; }
+    if (key === 'escape' && !dialog.open && !$('#game-menu').hidden) {
+      setMenu(false);
+      $('#sidebar-toggle').focus();
+      return;
+    }
     const press = selector => { const el = document.querySelector(selector); if (el && !el.disabled) { event.preventDefault(); el.click(); return true; } return false; };
     if (dialog.open) {
       // Lock-in dialog: 1–5 pick the bar, Q–Y pick the reviewer, Enter locks in.
@@ -402,7 +486,6 @@
   const applyFont = () => {
     document.body.classList.toggle('plain-font', plain);
     $('#font-btn').setAttribute('aria-pressed', String(plain));
-    for (const b of document.querySelectorAll('[data-font]')) b.setAttribute('aria-pressed', String((b.dataset.font === 'plain') === plain));
   };
   $('#font-btn').addEventListener('click', () => { plain = !plain; applyFont(); try { localStorage.setItem(FACIL_KEY + '-font', plain ? 'plain' : 'pixel'); } catch { /* ignore */ } status.textContent = plain ? 'Plain font on.' : 'Pixel font on.'; });
   applyFont();

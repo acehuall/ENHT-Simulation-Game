@@ -16,20 +16,28 @@
 </head>
 <body>
   <a class="skip-link" href="#game">Skip to the game</a>
-  <header class="topbar">
-    <div class="top-inner">
-      <div class="brand"><img src="assets/mark.svg" alt="" width="34" height="34"><div>Trust in Balance<span>NORTHBROOK GENERAL · BOARD GAME</span></div></div>
-      <nav aria-label="Game controls">
-        <button type="button" class="header-btn" id="font-btn" aria-pressed="false" title="Switch to a plain, easier-to-read font">Aa</button>
+  <header class="game-rail">
+    <button type="button" class="header-btn" id="sidebar-toggle" aria-expanded="false" aria-controls="game-menu" title="Game menu">
+      <span aria-hidden="true">☰</span><span class="menu-label">Game menu</span>
+    </button>
+    <img class="rail-mark" src="assets/mark.svg" alt="" width="30" height="30">
+    <nav id="game-menu" aria-label="Game controls" hidden>
+        <b>Trust in Balance</b>
+        <button type="button" class="header-btn" id="font-btn" aria-pressed="false">Plain text</button>
         <button type="button" class="header-btn" id="facil-btn" aria-pressed="false" title="Show the facilitator prompt and a timer on each quarter">Facilitator</button>
         <button type="button" class="header-btn" data-action="guide">How to play</button>
+        <button type="button" class="header-btn" id="tour-btn" data-action="tour" hidden>Show the intro</button>
         <button type="button" class="header-btn" id="journal-btn" data-action="journal" hidden>Minutes</button>
         <button type="button" class="header-btn" id="exit-btn" data-action="leave" hidden>Exit</button>
-      </nav>
-    </div>
+    </nav>
   </header>
   <main id="game" tabindex="-1"></main>
   <div id="action-dock"></div>
+  <div id="tour-spotlight" aria-hidden="true" hidden></div>
+  <aside id="quick-tour" aria-label="Quick introduction" hidden>
+    <div aria-live="polite"><b id="tour-title"></b><p id="tour-copy"></p></div>
+    <button type="button" class="btn ghost small" data-action="skip-tour">Skip intro</button>
+  </aside>
   <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
   <div id="print-area" aria-hidden="true"></div>
   <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
